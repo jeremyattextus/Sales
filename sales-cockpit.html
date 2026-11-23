@@ -658,6 +658,24 @@ a.ds:hover { border-color: var(--blue); }
 .queue-bar .btn.ghost { color: #fff; border-color: rgba(255,255,255,.35); background: transparent; }
 .queue-bar .q-done { background: var(--green, #02E584); color: #0B2A1C; border-color: transparent; }
 .tasklist li.q-cur { background: color-mix(in srgb, var(--blue) 9%, transparent); box-shadow: inset 3px 0 0 var(--blue); border-radius: 8px; }
+
+/* Today's plan */
+.plan { display: grid; gap: 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.plan.quiet { padding: 12px 20px; }
+.plan-head { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: flex-end; justify-content: space-between; }
+.plan-title { font-family: var(--font-head); font-size: 18px; color: var(--heading); margin-top: 2px; }
+.plan-goal { display: flex; align-items: baseline; gap: 8px; }
+.plan-goal b { font-family: var(--font-head); font-size: 30px; color: var(--heading); line-height: 1; }
+.plan-goal span { color: var(--muted); font-size: 13px; }
+.plan-bar { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; background: var(--surface-2); }
+.pb-seg { display: block; height: 100%; min-width: 3px; }
+.pb-seg.hatch, .plan-legend i.hatch { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.45) 0 2px, transparent 2px 6px); }
+.plan-legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 18px; }
+.plan-legend li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; column-gap: 8px; align-items: center; font-size: 13px; }
+.plan-legend li i { width: 10px; height: 10px; border-radius: 3px; }
+.plan-legend li .pl-l { color: var(--ink); }
+.plan-legend li b { color: var(--heading); }
+.plan-legend li .small { grid-column: 2 / -1; overflow-wrap: anywhere; }
 </style>
 
 <header class="bar">
@@ -911,6 +929,7 @@ a.ds:hover { border-color: var(--blue); }
   // Day strip + Up next card, both driven by the calendar and the task counts.
   function calReady() { return S.cal.key === calOwners().join("+") + "|" + calDate() && !S.cal.loading; }
   function renderDayStrip() {
+    renderDayPlan();
     const el = $("day-strip"); if (!el) return;
     const c = S._dayCounts || { over: 0, due: 0 };
     const isToday = S.cal.day === "today";
@@ -1355,6 +1374,7 @@ a.ds:hover { border-color: var(--blue); }
     el.innerHTML = `<div class="today-page">
       <div class="day-head"><div><div class="eyebrow">${esc(dateTxt)}</div><h1>${esc(hello)}</h1>${scope ? `<div class="sub">${esc(scope)}</div>` : ""}</div>
         <div class="day-strip" id="day-strip"></div></div>
+      <div id="day-plan"></div>
       <div id="upnext"></div>
       <div class="today-grid">
         <aside class="panel agenda" id="sched" aria-label="Agenda"></aside>
@@ -3816,14 +3836,22 @@ a.ds:hover { border-color: var(--blue); }
   function openToday(owner) {
     if (!calReady() || S.cal.day !== "today") return null;
     const cfg = capCfg(); const day = cfg.hours[owner] / 5; const AW = awayRe(), PE = personalRe();
-    if (S.cal.allDay.some((a) => a.owner === owner && (a.ooo || AW.test(a.title)))) return 0;
+    const awayAll = S.cal.allDay.find((a) => a.owner === owner && (a.ooo || AW.test(a.title)));
+    if (awayAll) { S._openParts = { day, away: awayAll.title || "Out of office" }; return 0; }
     const evs = S.cal.events.filter((x) => x.owners.includes(owner) && !x.focus);
-    if (evs.some((e) => !e.mtg && AW.test(e.title))) return 0;
-    const spans = []; let mm = 0;
+    const awayEv = evs.find((e) => !e.mtg && AW.test(e.title));
+    if (awayEv) { S._openParts = { day, away: awayEv.title }; return 0; }
+    const spans = []; let mm = 0; let intM = 0, extM = 0, prepM = 0, blockM = 0, nInt = 0, nExt = 0; const blocks = [];
     const clip = (a, b) => { let free = b - a; for (const [x, y] of spans) free -= Math.max(0, Math.min(b, y) - Math.max(a, x)); spans.push([a, b]); return Math.max(0, free) / 6e4; };
-    for (const e of evs) if (e.mtg || e.ooo) { mm += clip(new Date(e.s).getTime(), new Date(e.e).getTime()); if (e.extDomains.length) mm += cfg.ext_prep_min; }
+    for (const e of evs) if (e.mtg || e.ooo) {
+      const c = clip(new Date(e.s).getTime(), new Date(e.e).getTime());
+      if (e.ooo) { blockM += c; if (c) blocks.push({ t: e.title || "Out of office", m: c }); }
+      else if (e.extDomains.length) { extM += c; prepM += cfg.ext_prep_min; nExt++; }
+      else { intM += c; nInt++; }
+    }
     const d8 = new Date(); d8.setHours(8, 0, 0, 0); const d17 = new Date(); d17.setHours(17, 0, 0, 0);
-    for (const e of evs) if (!e.mtg && !e.ooo && PE.test(e.title)) { const a = Math.max(d8.getTime(), new Date(e.s).getTime()), b = Math.min(d17.getTime(), new Date(e.e).getTime()); if (b > a) mm += clip(a, b); }
+    for (const e of evs) if (!e.mtg && !e.ooo && PE.test(e.title)) { const a = Math.max(d8.getTime(), new Date(e.s).getTime()), b = Math.min(d17.getTime(), new Date(e.e).getTime()); if (b > a) { const c = clip(a, b); blockM += c; if (c) blocks.push({ t: e.title, m: c }); } }
+    mm = intM + extM + prepM + blockM;
     // Deal work: open deal tasks when there are any (due today + overdue, overdue capped at 1h);
     // otherwise the estimate from deals touched in the last 7 days. Never both, so the same work isn't counted twice.
     const t = today(); let dueN = 0, overN = 0;
@@ -3837,6 +3865,7 @@ a.ds:hover { border-color: var(--blue); }
     if (dueN + overN) {
       const overH = Math.min(1, (overN * cfg.task_min) / 60);
       dealH = (dueN * cfg.task_min) / 60 + overH;
+      S._dealShort = `${dueN} due${overN ? ` + ${overN} overdue` : ""} deal task${dueN + overN === 1 ? "" : "s"}`;
       S._dealWhy = `${dueN} deal task${dueN === 1 ? "" : "s"} due today${overN ? ` and ${overN} overdue (counted up to 1h)` : ""} at ${cfg.task_min} min each: ${hrs(dealH)}`;
     } else {
       const H = SF_STAGE_H(cfg); let wkH = 0; const since = addDays(t, -7);
@@ -3846,11 +3875,12 @@ a.ds:hover { border-color: var(--blue); }
         if (last >= since) wkH += H[a.stage] || 0;
       }
       dealH = wkH / 5;
+      S._dealShort = "estimate, no deal tasks due";
       S._dealWhy = `no deal tasks due, so deal work is estimated from deals touched this week: ${hrs(dealH)}`;
     }
     const wk = capWeeks().slice(-1)[0]; const inb = capInbound(owner, wk);
     const inbH = inb ? inb.hours / 5 : 0;
-    S._openParts = { day, mtgH: mm / 60, dealH, inbH, admH: cfg.admin_h, dealWhy: S._dealWhy || "" };
+    S._openParts = { day, mtgH: mm / 60, intH: intM / 60, extH: extM / 60, prepH: prepM / 60, blockH: blockM / 60, nInt, nExt, blocks: blocks.slice(0, 8), dealH, inbH, admH: cfg.admin_h, dealWhy: S._dealWhy || "", dealShort: S._dealShort || "" };
     return Math.max(0, day - mm / 60 - dealH - inbH - cfg.admin_h);
   }
   // ---------- Daily outbound goal: set once per rep per day, then fixed ----------
@@ -3867,6 +3897,37 @@ a.ds:hover { border-color: var(--blue); }
     S.goals.set(k, goal);
     if (canWrite()) S.db.collection("goals").doc(k).set(goal).catch(() => {});
     return goal;
+  }
+  const mn = (h) => { const m = Math.round((h || 0) * 60); return m < 60 ? m + "m" : (m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60}h`); };
+  function renderDayPlan() {
+    const el = $("day-plan"); if (!el) return;
+    const solo = S.myOwner && S.owner !== "all" ? (S.owner === "mine" ? S.myOwner : otherOwner()) : null;
+    if (!solo || S.cal.day !== "today") { el.innerHTML = ""; return; }
+    const g = dailyGoal(solo);
+    if (!g) { el.innerHTML = `<div class="plan quiet"><span class="small muted"><span class="spinner"></span> Working out today's plan…</span></div>`; return; }
+    let pr = g.parts || {};
+    if (pr.intH == null && !pr.away) { openToday(solo); pr = { ...(S._openParts || {}), legacy: true }; } // goal saved before this view existed
+    const who = solo === S.myOwner ? "Your" : `${solo}'s`;
+    if (pr.away) { el.innerHTML = `<div class="plan"><div class="plan-head"><div><div class="eyebrow">${esc(who)} plan today</div><div class="plan-title">Away today: ${esc(pr.away)}</div></div><div class="plan-goal"><b class="num">0</b><span>outbound touches</span></div></div></div>`; return; }
+    const blocksTxt = (pr.blocks || []).map((b) => `${b.t} ${mn(b.m / 60)}`).join(", ");
+    const segs = [
+      ["int", "Internal meetings", pr.intH, `${pr.nInt || 0} meeting${pr.nInt === 1 ? "" : "s"}`],
+      ["ext", "External calls", (pr.extH || 0) + (pr.prepH || 0), `${pr.nExt || 0} call${pr.nExt === 1 ? "" : "s"}${pr.prepH ? ` · incl. ${mn(pr.prepH)} prep` : ""}`],
+      ["adm", "Blocks & admin", (pr.blockH || 0) + (pr.admH || 0), [blocksTxt, pr.admH ? `admin ${mn(pr.admH)}` : ""].filter(Boolean).join(" · ")],
+      ["deal", "Deal work", pr.dealH, pr.dealShort || ""],
+      ["inb", "Inbound", pr.inbH, "MQL follow-up"],
+      ["open", "Open for outbound", g.hours, `${g.rate} touches/hr`],
+    ];
+    const used = segs.slice(0, 5).reduce((a, x) => a + (x[2] || 0), 0); const scale = Math.max(pr.day || 8, used + (g.hours || 0));
+    const over = used - (pr.day || 8);
+    const bar = segs.filter((x) => x[2] > 0.01).map(([k, l, h]) => `<span class="pb-seg ${k === "open" ? "hatch" : ""}" style="width:${(h / scale) * 100}%;background-color:var(--k-${k})" title="${esc(l)}: ${mn(h)}"></span>`).join("");
+    el.innerHTML = `<div class="plan">
+      <div class="plan-head"><div><div class="eyebrow">${esc(who)} plan today · ${mn(pr.day)} workday</div>
+          <div class="plan-title">${g.target ? `${mn(g.hours)} open for outbound` : over > 0 ? `Booked ${mn(over)} past the workday` : "Booked solid"}</div></div>
+        <div class="plan-goal" title="Set at ${esc(fmtTime(g.set_at))} and fixed for the day${pr.legacy ? ". Breakdown recalculated from the calendar as it is now" : ""}"><b class="num">${g.target}</b><span>outbound touches</span></div></div>
+      <div class="plan-bar" role="img" aria-label="${esc(segs.map(([, l, h]) => `${l} ${mn(h)}`).join(", "))}">${bar}</div>
+      <ul class="plan-legend">${segs.map(([k, l, h, sub]) => `<li><i class="${k === "open" ? "hatch" : ""}" style="background-color:var(--k-${k})"></i><span class="pl-l">${esc(l)}</span><b class="num">${mn(h)}</b>${sub ? `<span class="small muted">${esc(sub)}</span>` : ""}</li>`).join("")}</ul>
+    </div>`;
   }
   async function resetGoal(owner) {
     const k = owner + "_" + today();
