@@ -646,7 +646,7 @@ a.ds:hover { border-color: var(--blue); }
 .d-step .flip svg { transform: scaleX(-1); }
 
 /* Task queue */
-.q-start { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 0 0 12px; }
+.q-start { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 0 16px 12px; }
 .queue-bar { position: sticky; top: 64px; z-index: 6; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 14px; background: var(--navy, #1D4277); color: #fff; box-shadow: 0 6px 20px rgba(12,21,36,.18); }
 .queue-bar .q-info { display: grid; gap: 3px; min-width: 0; flex: 1 1 320px; }
 .queue-bar .q-lab { font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; opacity: .75; }
@@ -676,6 +676,25 @@ a.ds:hover { border-color: var(--blue); }
 .plan-legend li .pl-l { color: var(--ink); }
 .plan-legend li b { color: var(--heading); }
 .plan-legend li .small { grid-column: 2 / -1; overflow-wrap: anywhere; }
+
+/* Channel partner + requests */
+.kind.ptn { background: color-mix(in srgb, var(--k-int) 16%, transparent); color: var(--k-int); }
+.kind.req { background: color-mix(in srgb, var(--k-ext) 16%, transparent); color: var(--k-ext); font-size: 10px; padding: 0 6px; }
+.req-cta { margin-top: 10px; }
+.rq-box { display: grid; gap: 6px; padding-bottom: 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.rq-list { list-style: none; margin: 0; padding: 0 16px; display: grid; gap: 8px; }
+.rq-item { display: grid; gap: 5px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+.rq-top { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.rq-title { color: var(--heading); font-size: 14px; overflow-wrap: anywhere; }
+.rq-meta { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.rq-details summary { cursor: pointer; font-size: 12.5px; color: var(--link); }
+.rq-details div { font-size: 13.5px; padding-top: 4px; overflow-wrap: anywhere; }
+.rq-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rq-acts input[type=date] { width: auto; padding: 3px 8px; font-size: 13px; }
+.rq-acts .rq-note { flex: 1 1 180px; padding: 3px 8px; font-size: 13px; }
+.rq-reply { font-size: 13.5px; padding: 6px 10px; border-left: 3px solid var(--blue); background: var(--surface); border-radius: 6px; }
+.rq-later { padding: 2px 16px 0; }
+.rq-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 </style>
 
 <header class="bar">
@@ -719,6 +738,7 @@ a.ds:hover { border-color: var(--blue); }
 <input type="file" id="od-file" accept=".csv,text/csv" hidden>
 <div class="modal" id="compose" hidden></div>
 <div class="modal" id="calllog" hidden></div>
+<div class="modal" id="reqform" hidden></div>
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script>
@@ -1151,12 +1171,14 @@ a.ds:hover { border-color: var(--blue); }
   // ---------- Salesforce sync ----------
   function soqlRecords(p) { return (p && (p.records || (p.result && p.result.records))) || []; }
   async function soql(q) { return soqlRecords(await callTool(SF, "soqlQuery", { q })); }
+  const DEAL_RTS = ["New_Business", "Channel_Partner", "Channel_Customer"];
+  const isPartner = (a) => /^Channel/i.test((a && a.sf_record_type) || "");
   async function syncSalesforce() {
     if (S.sync.running || !canWrite()) return;
     S.sync = { running: true, msg: "Reading open opportunities from Salesforce…", err: "" }; renderAccounts();
     try {
       const ownerIds = Object.values(SF_USERS).map((x) => `'${x}'`).join(",");
-      const recs = await soql(`SELECT Id, Name, StageName, Amount, CloseDate, LastActivityDate, OwnerId, Owner.Name, AccountId, Account.Name, Account.Website, (SELECT IsPrimary, ContactId, Contact.Name, Contact.Title, Contact.Email, Contact.Phone FROM OpportunityContactRoles WHERE IsPrimary = true) FROM Opportunity WHERE OwnerId IN (${ownerIds}) AND IsClosed = false AND RecordType.DeveloperName = 'New_Business' ORDER BY CloseDate ASC LIMIT 1000`);
+      const recs = await soql(`SELECT Id, Name, StageName, Amount, CloseDate, LastActivityDate, OwnerId, Owner.Name, RecordType.Name, RecordType.DeveloperName, AccountId, Account.Name, Account.Website, (SELECT IsPrimary, ContactId, Contact.Name, Contact.Title, Contact.Email, Contact.Phone FROM OpportunityContactRoles WHERE IsPrimary = true) FROM Opportunity WHERE OwnerId IN (${ownerIds}) AND IsClosed = false AND RecordType.DeveloperName IN ('New_Business','Channel_Partner','Channel_Customer') ORDER BY CloseDate ASC LIMIT 1000`);
       const byOpp = new Map(), byDomain = new Map(), byName = new Map();
       for (const [id, a] of S.accounts) {
         if (a.sf_opportunity_id) byOpp.set(a.sf_opportunity_id, id);
@@ -1171,7 +1193,7 @@ a.ds:hover { border-color: var(--blue); }
           sf_opportunity_id: r.Id, sf_opportunity_name: r.Name || "", sf_account_id: r.AccountId || null,
           stage: r.StageName || "", amount: r.Amount == null ? null : Number(r.Amount), close_date: r.CloseDate || null,
           sf_owner: (r.Owner && r.Owner.Name) || "", last_activity_date: r.LastActivityDate || null, sf_closed: false,
-          sf_synced_at: nowIso(), band: "deal", sf_excluded: false, sf_record_type: "New Business",
+          sf_synced_at: nowIso(), band: "deal", sf_excluded: false, sf_record_type: (r.RecordType && r.RecordType.Name) || "New Business",
         };
         const role = r.OpportunityContactRoles && r.OpportunityContactRoles.records && r.OpportunityContactRoles.records[0];
         const pc = role && role.Contact ? { sf_contact_id: role.ContactId, name: role.Contact.Name || "", title: role.Contact.Title || "", email: role.Contact.Email || "", phone: role.Contact.Phone || "", source: "salesforce" } : null;
@@ -1206,7 +1228,7 @@ a.ds:hover { border-color: var(--blue); }
           for (const r of cr) {
             const hit = chunk.find(([, a]) => a.sf_opportunity_id === r.Id); if (!hit) continue;
             const rt = r.RecordType || {};
-            if (!r.IsClosed && rt.DeveloperName && rt.DeveloperName !== "New_Business") { excluded++; jobs.push(() => acctRef(hit[0]).update({ sf_excluded: true, sf_record_type: rt.Name || rt.DeveloperName, sf_synced_at: nowIso() })); continue; }
+            if (!r.IsClosed && rt.DeveloperName && !DEAL_RTS.includes(rt.DeveloperName)) { excluded++; jobs.push(() => acctRef(hit[0]).update({ sf_excluded: true, sf_record_type: rt.Name || rt.DeveloperName, sf_synced_at: nowIso() })); continue; }
             closed += r.IsClosed ? 1 : 0;
             jobs.push(() => acctRef(hit[0]).update({ stage: r.StageName || "", sf_closed: !!r.IsClosed, amount: r.Amount == null ? null : Number(r.Amount), close_date: r.CloseDate || null, last_activity_date: r.LastActivityDate || null, sf_owner: (r.Owner && r.Owner.Name) || "", sf_synced_at: nowIso(), updated_at: nowIso() }));
           }
@@ -1218,7 +1240,8 @@ a.ds:hover { border-color: var(--blue); }
         const res = await Promise.allSettled(jobs.slice(i, i + 8).map((f) => f()));
         failed += res.filter((x) => x.status === "rejected").length;
       }
-      const summary = `${recs.length} open New Business opportunities: ${created} new, ${updated} refreshed, ${converted} converted from outbound${closed ? `, ${closed} closed` : ""}${excluded ? `, ${excluded} hidden (not New Business)` : ""}.${failed ? ` ${failed} didn't save; sync again.` : ""}`;
+      const nPartner = recs.filter((r) => r.RecordType && /^Channel_/.test(r.RecordType.DeveloperName || "")).length;
+      const summary = `${recs.length} open opportunities (${recs.length - nPartner} New Business, ${nPartner} channel partner): ${created} new, ${updated} refreshed, ${converted} converted from outbound${closed ? `, ${closed} closed` : ""}${excluded ? `, ${excluded} hidden (other record types)` : ""}.${failed ? ` ${failed} didn't save; sync again.` : ""}`;
       await S.db.collection("meta").doc("settings").set({ ...S.settings, last_sf_sync: { at: nowIso(), by: S.myOwner || "", summary } }).catch(() => {});
       S.sync = { running: false, msg: summary, err: "" };
     } catch (e) {
@@ -1348,6 +1371,9 @@ a.ds:hover { border-color: var(--blue); }
   function renderToday() {
     renderNavCount();
     if (S.route.view !== "today") return;
+    // Don't wipe a reply someone is typing into a request; redraw when they leave the box.
+    const ae = document.activeElement; if (ae && ae.closest && ae.closest(".rq-box")) { S._todayStale = true; return; }
+    S._todayStale = false;
     const el = $("view-today");
     const t = today(); const allItems = focusTasks();
     const kindCount = { deal: 0, outbound: 0 };
@@ -1372,7 +1398,7 @@ a.ds:hover { border-color: var(--blue); }
     else body = `${over.length ? `<div class="group-label eyebrow over-label">Overdue · ${over.length}</div><ul class="tasklist">${over.map(row).join("")}</ul>` : ""}${due.length ? `<div class="group-label eyebrow">Due today · ${due.length}</div><ul class="tasklist">${due.map(row).join("")}</ul>` : ""}`;
     S._dayCounts = { over: over.length, due: due.length };
     el.innerHTML = `<div class="today-page">
-      <div class="day-head"><div><div class="eyebrow">${esc(dateTxt)}</div><h1>${esc(hello)}</h1>${scope ? `<div class="sub">${esc(scope)}</div>` : ""}</div>
+      <div class="day-head"><div><div class="eyebrow">${esc(dateTxt)}</div><h1>${esc(hello)}</h1>${scope ? `<div class="sub">${esc(scope)}</div>` : ""}${S.myOwner && S.myOwner !== REQ_TO ? `<div class="req-cta"><button class="btn" type="button" data-act="req-open">${ic("plus")} Request from ${REQ_TO}</button></div>` : ""}</div>
         <div class="day-strip" id="day-strip"></div></div>
       <div id="day-plan"></div>
       <div id="upnext"></div>
@@ -1385,6 +1411,7 @@ a.ds:hover { border-color: var(--blue); }
               <button type="button" data-tkind="deal" aria-pressed="${S.todayKind === "deal"}"><span class="dotk deal" aria-hidden="true"></span>Deals <span class="n num">${kindCount.deal}</span></button>
               <button type="button" data-tkind="outbound" aria-pressed="${S.todayKind === "outbound"}"><span class="dotk tgt" aria-hidden="true"></span>Targets <span class="n num">${kindCount.outbound}</span></button>
             </div></div>
+          ${S.myOwner === REQ_TO ? reqInboxHtml() : S.myOwner ? reqMineHtml() : ""}
           ${items.length || S.queue ? `<div class="q-start">${S.queue ? `<button class="btn" type="button" data-act="q-resume">${ic("play")} Resume tasks · ${S.queue.i + 1} of ${S.queue.ids.length}</button><button class="btn ghost" type="button" data-act="q-end">End queue</button>` : `<button class="btn" type="button" data-act="q-start">${ic("play")} Start ${S.todayKind === "deal" ? "deal " : S.todayKind === "outbound" ? "target " : ""}tasks · ${items.length}</button><span class="small muted">Opens each account in turn. Complete a task and the next one opens.</span>`}</div>` : ""}
           ${body}
         </section>
@@ -1506,7 +1533,7 @@ a.ds:hover { border-color: var(--blue); }
       el.innerHTML = `<label class="lbl" for="af-close">Close date<select class="sel" id="af-close">
           ${[["any", "Any time"], ["past", "Past due"], ["this-month", "This month"], ["next-month", "Next month"], ["this-quarter", "This quarter"], ["next-quarter", "Next quarter"], ["next-90", "Next 90 days"], ["this-year", "This year"], ["custom", "Custom range"]].map(([v, l]) => `<option value="${v}" ${f.close === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         ${f.close === "custom" ? `<label class="lbl" for="af-from">From<input class="field" type="date" id="af-from" value="${esc(f.cfrom)}"></label><label class="lbl" for="af-to">To<input class="field" type="date" id="af-to" value="${esc(f.cto)}"></label>` : ""}
-        <label class="lbl" for="af-src">Source<select class="sel" id="af-src"><option value="all">All deals</option><option value="outbound" ${f.src === "outbound" ? "selected" : ""}>Outbound-sourced</option><option value="inbound" ${f.src === "inbound" ? "selected" : ""}>Inbound-sourced</option></select></label>
+        <label class="lbl" for="af-src">Source<select class="sel" id="af-src"><option value="all">All deals</option><option value="direct" ${f.src === "direct" ? "selected" : ""}>New Business only</option><option value="partner" ${f.src === "partner" ? "selected" : ""}>Channel partner</option><option value="outbound" ${f.src === "outbound" ? "selected" : ""}>Outbound-sourced</option><option value="inbound" ${f.src === "inbound" ? "selected" : ""}>Inbound-sourced</option></select></label>
         ${f.close !== "any" || f.src !== "all" ? `<button class="btn ghost clear" type="button" data-act="af-clear">Clear</button>` : ""}
         <span class="result-note" id="acc-note"></span>`;
     } else if (S.seg === "outbound") {
@@ -1527,7 +1554,9 @@ a.ds:hover { border-color: var(--blue); }
     const segTotal = rows.length;
     if (q) rows = rows.filter(([, a]) => `${a.company_name} ${a.domain} ${a.stage} ${a.sf_opportunity_name || ""} ${a.sub_industry || ""} ${(a.contacts || []).map((c) => c.name + " " + (c.title || "")).join(" ")}`.toLowerCase().includes(q));
     if (seg === "deal") {
-      if (S.af.src !== "all") rows = rows.filter(([, a]) => a.origin === S.af.src);
+      if (S.af.src === "partner") rows = rows.filter(([, a]) => isPartner(a));
+      else if (S.af.src === "direct") rows = rows.filter(([, a]) => !isPartner(a));
+      else if (S.af.src !== "all") rows = rows.filter(([, a]) => a.origin === S.af.src);
       const r = closeRange();
       if (r) rows = rows.filter(([, a]) => a.close_date && (!r[0] || a.close_date >= r[0]) && (!r[1] || a.close_date <= r[1]));
     } else if (seg === "outbound") {
@@ -1577,7 +1606,7 @@ a.ds:hover { border-color: var(--blue); }
     } else {
       head = `<th>Company</th><th>Stage</th><th>Owner</th><th>Open tasks</th><th class="r">Amount</th><th>Close date</th>`;
       body = rows.map(([id, a]) => `<tr data-href="#account-${id}" tabindex="0" class="${S.expanded.has(id) ? "open" : ""}">
-          ${coCell(id, a, a.sf_opportunity_name || a.domain || "").replace('<div class="dom">', a.origin === "outbound" ? '<div class="dom"><span class="kind tgt" style="font-size:10px;padding:0 6px;margin-right:6px">Outbound</span>' : a.origin === "inbound" ? '<div class="dom"><span class="kind inb" style="font-size:10px;padding:0 6px;margin-right:6px">Inbound</span>' : '<div class="dom">')}
+          ${coCell(id, a, a.sf_opportunity_name || a.domain || "").replace('<div class="dom">', isPartner(a) ? '<div class="dom"><span class="kind ptn" style="font-size:10px;padding:0 6px;margin-right:6px" title="${esc(a.sf_record_type)}">Partner</span>' : '<div class="dom">').replace('<div class="dom">', a.origin === "outbound" ? '<div class="dom"><span class="kind tgt" style="font-size:10px;padding:0 6px;margin-right:6px">Outbound</span>' : a.origin === "inbound" ? '<div class="dom"><span class="kind inb" style="font-size:10px;padding:0 6px;margin-right:6px">Inbound</span>' : '<div class="dom">')}
           <td>${stagePill(a)}</td>${ownerCell(a)}${taskCell(id)}
           <td class="r num">${money(a.amount)}</td><td class="num">${esc(fmtDate(a.close_date))}</td></tr>${xrow(id, a, 6)}`).join("");
     }
@@ -1620,6 +1649,89 @@ a.ds:hover { border-color: var(--blue); }
       <div class="xmore"><a href="#account-${esc(accId)}">Open account: tasks, notes${a.band === "deal" ? ", Gong" : ""} →</a>${a.band !== "deal" && cs.length ? '<span>Sourced contacts: call only. Don\'t text until they opt in.</span>' : ""}</div>`;
   }
 
+  // ---------- Requests: a rep asks Jeremy for help (feature, discount, integration, question…) ----------
+  const REQ_TO = "Jeremy";
+  const REQ_TYPES = ["Feature request", "Discount or pricing", "Integration support", "Question", "Deal help", "Other"];
+  S.requests = new Map(); S.req = null;
+  const reqSorted = () => [...S.requests.entries()].sort((a, b) => String(b[1].created_at || "").localeCompare(String(a[1].created_at || "")));
+  function openRequest() {
+    S.req = { type: REQ_TYPES[0], title: "", details: "", account: S.route.view === "account" ? S.route.id : "", needed: "", busy: false, err: "" };
+    renderRequest(); document.body.style.overflow = "hidden"; setTimeout(() => { const f = $("rq-title"); if (f) f.focus(); }, 0);
+  }
+  function closeRequest() { S.req = null; renderRequest(); document.body.style.overflow = ""; }
+  function renderRequest() {
+    const el = $("reqform"); if (!el) return;
+    if (!S.req) { el.hidden = true; el.innerHTML = ""; return; }
+    const r = S.req;
+    const accs = [...S.accounts.entries()].filter(([, a]) => !a.sf_excluded && a.owner === S.myOwner).sort((x, y) => String(x[1].company_name || "").localeCompare(String(y[1].company_name || "")));
+    el.hidden = false;
+    el.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="rq-h" style="max-width:600px">
+      <div class="sheet-head"><div><div class="eyebrow">From ${esc(S.myOwner || "")}</div><h2 id="rq-h" style="font-size:20px">Request from ${REQ_TO}</h2></div>
+        <button class="icon-btn" type="button" data-act="req-close" aria-label="Close">${ic("x")}</button></div>
+      <form class="sheet-body" id="req-form">
+        <label class="lbl" for="rq-type">What do you need?<select class="sel" id="rq-type">${REQ_TYPES.map((t) => `<option ${t === r.type ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+        <label class="lbl" for="rq-title">Short summary<input class="field" id="rq-title" maxlength="160" required placeholder="e.g. 15% discount for Acme on a 2-year term" value="${esc(r.title)}"></label>
+        <label class="lbl" for="rq-details">Details<textarea class="field" id="rq-details" rows="6" maxlength="4000" placeholder="Context, links, what you've tried, what a good answer looks like">${esc(r.details)}</textarea></label>
+        <div class="rq-row">
+          <label class="lbl" for="rq-acc">Account (optional)<select class="sel" id="rq-acc"><option value="">None</option>${accs.map(([id, a]) => `<option value="${esc(id)}" ${id === r.account ? "selected" : ""}>${esc(a.company_name || "")}${a.band === "deal" ? " · deal" : ""}</option>`).join("")}</select></label>
+          <label class="lbl" for="rq-need">Needed by (optional)<input class="field" id="rq-need" type="date" value="${esc(r.needed)}"></label></div>
+        ${r.err ? `<div class="err">${esc(r.err)}</div>` : ""}
+        <div class="row-form"><button class="btn" type="submit" ${r.busy ? "disabled" : ""}>${r.busy ? "Sending…" : `Send to ${REQ_TO}`}</button><button class="btn ghost" type="button" data-act="req-close">Cancel</button></div>
+      </form></div>`;
+  }
+  async function saveRequest() {
+    const r = S.req; if (!r || r.busy) return;
+    const v = (id) => (($(id) || {}).value || "").trim();
+    Object.assign(r, { type: v("rq-type"), title: v("rq-title"), details: v("rq-details"), account: v("rq-acc"), needed: v("rq-need") });
+    if (!r.title) { r.err = "Add a short summary."; renderRequest(); return; }
+    if (!S.myOwner) { r.err = "Pick who you are in the top bar first."; renderRequest(); return; }
+    r.busy = true; r.err = ""; renderRequest();
+    const id = rid("r");
+    const ok = await w(() => S.db.collection("requests").doc(id).set({ from: S.myOwner, to: REQ_TO, type: r.type, title: r.title.slice(0, 160), details: r.details.slice(0, 4000), account_id: r.account || null, needed_by: r.needed || null, status: "new", created_at: nowIso(), scheduled_date: null, reply: "", resolved_at: null }));
+    if (ok) { closeRequest(); toast(`Sent to ${REQ_TO}.`); } else { r.busy = false; renderRequest(); }
+  }
+  async function updateRequest(id, patch, msg) {
+    if (await w(() => S.db.collection("requests").doc(id).update({ ...patch, updated_at: nowIso() }))) { if (msg) toast(msg); }
+  }
+  const reqAcc = (x) => { const a = x.account_id && S.accounts.get(x.account_id); return a ? `<a href="#account-${esc(x.account_id)}">${esc(a.company_name || "Account")}</a>` : ""; };
+  const reqNeed = (x) => (x.needed_by ? `<span class="pill ${x.needed_by < today() ? "over" : x.needed_by === today() ? "warn" : "out"}">Needed ${esc(fmtDate(x.needed_by))}</span>` : "");
+  // Jeremy: new requests to triage, and scheduled ones that are due.
+  function reqInboxHtml() {
+    const t = today(); const mine = reqSorted().filter(([, x]) => x.to === S.myOwner);
+    const fresh = mine.filter(([, x]) => x.status === "new");
+    const due = mine.filter(([, x]) => x.status === "scheduled" && x.scheduled_date && x.scheduled_date <= t).sort((a, b) => a[1].scheduled_date.localeCompare(b[1].scheduled_date));
+    const later = mine.filter(([, x]) => x.status === "scheduled" && x.scheduled_date > t);
+    if (!fresh.length && !due.length && !later.length) return "";
+    const card = ([id, x]) => `<li class="rq-item">
+        <div class="rq-top"><span class="chip">${esc(x.type || "Request")}</span><b class="rq-title">${esc(x.title)}</b></div>
+        <div class="rq-meta small muted">From ${esc(x.from || "")} · ${esc(fmtWhen(x.created_at))}${x.account_id ? " · " : ""}${reqAcc(x)} ${reqNeed(x)}</div>
+        ${x.details ? `<details class="rq-details"><summary>Details</summary><div>${esc(x.details).replace(/\n/g, "<br>")}</div></details>` : ""}
+        <div class="rq-acts"><label class="sr" for="rqd-${esc(id)}">Schedule for</label><input class="field" type="date" id="rqd-${esc(id)}" value="${esc(x.needed_by && x.needed_by >= t ? x.needed_by : t)}">
+          <button class="btn ghost sm-btn" type="button" data-act="rq-schedule" data-id="${esc(id)}">${ic("plus")} Add to my tasks</button>
+          <input class="field rq-note" id="rqn-${esc(id)}" placeholder="Reply to ${esc(x.from || "")} (optional)" maxlength="1000">
+          <button class="btn sm-btn" type="button" data-act="rq-done" data-id="${esc(id)}">${ic("check")} Done</button>
+          <button class="btn ghost sm-btn" type="button" data-act="rq-decline" data-id="${esc(id)}">Decline</button></div></li>`;
+    const dueRow = ([id, x]) => { const dl = dueLabel(x.scheduled_date); return `<li><input type="checkbox" class="chk" data-act="rq-done" data-id="${esc(id)}" aria-label="Mark done: ${esc(x.title)}">
+        <div class="t-main"><span class="t-title">${esc(x.title)}</span><span class="t-meta"><span class="kind req">Request</span>${esc(x.from || "")} · ${esc(x.type || "")}${x.account_id ? " · " : ""}${reqAcc(x)}</span></div>
+        <div class="t-side"><span class="pill ${dl.cls}">${esc(dl.txt)}</span></div></li>`; };
+    return `<div class="rq-box">
+      ${fresh.length ? `<div class="group-label eyebrow">New requests · ${fresh.length}</div><ul class="rq-list">${fresh.map(card).join("")}</ul>` : ""}
+      ${due.length ? `<div class="group-label eyebrow">Requests due · ${due.length}</div><ul class="tasklist">${due.map(dueRow).join("")}</ul>` : ""}
+      ${later.length ? `<div class="small muted rq-later">${later.length} request${later.length === 1 ? "" : "s"} scheduled later: ${later.slice(0, 4).map(([, x]) => `${esc(x.title)} (${esc(fmtDate(x.scheduled_date))})`).join(", ")}${later.length > 4 ? "…" : ""}</div>` : ""}
+    </div>`;
+  }
+  // The requester: what they've asked for and where it stands.
+  function reqMineHtml() {
+    const wk = addDays(today(), -14);
+    const mine = reqSorted().filter(([, x]) => x.from === S.myOwner && (x.status === "new" || x.status === "scheduled" || String(x.resolved_at || "").slice(0, 10) >= wk));
+    if (!mine.length) return "";
+    const st = (x) => x.status === "new" ? `<span class="pill">Sent</span>` : x.status === "scheduled" ? `<span class="pill warn">Scheduled ${esc(fmtDate(x.scheduled_date))}</span>` : x.status === "done" ? `<span class="pill ok">Done</span>` : `<span class="pill over">Declined</span>`;
+    return `<div class="rq-box"><div class="group-label eyebrow">Your requests to ${REQ_TO}</div><ul class="rq-list">${mine.slice(0, 8).map(([id, x]) => `<li class="rq-item">
+        <div class="rq-top">${st(x)}<b class="rq-title">${esc(x.title)}</b></div>
+        <div class="rq-meta small muted">${esc(x.type || "")} · sent ${esc(fmtWhen(x.created_at))}${x.account_id ? " · " : ""}${reqAcc(x)}</div>
+        ${x.reply ? `<div class="rq-reply">${esc(REQ_TO)}: ${esc(x.reply)}</div>` : ""}
+        ${x.status === "new" ? `<div class="rq-acts"><button class="btn ghost sm-btn" type="button" data-act="rq-withdraw" data-id="${esc(id)}">Withdraw</button></div>` : ""}</li>`).join("")}</ul></div>`;
+  }
   // ---------- Task queue: work Today's tasks one account at a time ----------
   S.queue = storeJ.get("queue") || null;
   const todayQueueIds = () => focusTasks().filter(([, x]) => S.todayKind === "all" || kindOf(S.accounts.get(x.account_id)) === S.todayKind).map(([id]) => id);
@@ -1746,7 +1858,7 @@ a.ds:hover { border-color: var(--blue); }
       : [["Industry", a.sub_industry || a.industry || "—"], ["Employees", a.employee_count ? fmtInt(a.employee_count) : "—"], ["Contacts", String((a.contacts || []).length)], ["Added", fmtDate(localDay(a.created_at))], ["Last touch", lastTouch], ["Open tasks", String(openN)]];
     const ro = canWrite() ? "" : "disabled";
     $("d-head").innerHTML = `<div class="upnext acct-hero"><div class="un-main">
-        <div class="un-lab" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${isDeal ? '<span class="kind deal">Active deal</span>' : '<span class="kind tgt">Target account</span>'}${isDeal && a.origin === "outbound" ? '<span class="kind tgt" title="Started as an outbound target">Outbound-sourced</span>' : ""}${a.source === "inbound" ? '<span class="kind inb" title="Came in as a HubSpot MQL">Inbound</span>' : ""}${a.intent ? `<span class="chip" title="ZoomInfo intent signal">Intent · ${esc((a.intent.topics || []).join(", "))} · ${esc(fmtDate((a.intent.last || "").slice(0, 10)))}</span>` : ""}${a.multi_site ? '<span class="chip">Multi-site</span>' : ""}${a.incomplete && !isDeal ? '<span class="chip warn" title="Fewer than 3 contacts with an email and a callable number">Incomplete</span>' : ""}</div>
+        <div class="un-lab" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${isDeal ? '<span class="kind deal">Active deal</span>' : '<span class="kind tgt">Target account</span>'}${isDeal && isPartner(a) ? `<span class="kind ptn" title="Salesforce record type: ${esc(a.sf_record_type)}">Channel partner</span>` : ""}${isDeal && a.origin === "outbound" ? '<span class="kind tgt" title="Started as an outbound target">Outbound-sourced</span>' : ""}${a.source === "inbound" ? '<span class="kind inb" title="Came in as a HubSpot MQL">Inbound</span>' : ""}${a.intent ? `<span class="chip" title="ZoomInfo intent signal">Intent · ${esc((a.intent.topics || []).join(", "))} · ${esc(fmtDate((a.intent.last || "").slice(0, 10)))}</span>` : ""}${a.multi_site ? '<span class="chip">Multi-site</span>' : ""}${a.incomplete && !isDeal ? '<span class="chip warn" title="Fewer than 3 contacts with an email and a callable number">Incomplete</span>' : ""}</div>
         <h1>${esc(a.company_name || "Untitled")}</h1>
         <div class="un-sub">${isDeal && a.sf_opportunity_name ? esc(a.sf_opportunity_name) + (a.domain ? " · " : "") : ""}${a.domain ? `<a href="https://${esc(normDomain(a.domain))}" target="_blank" rel="noopener">${esc(normDomain(a.domain))}</a>` : ""}</div>
         <div class="hero-fields">
@@ -3984,6 +4096,12 @@ a.ds:hover { border-color: var(--blue); }
     switch (act) {
       case "done": setTaskDone(id, true); break;
       case "q-start": qStart(); break;
+      case "req-open": openRequest(); break;
+      case "req-close": closeRequest(); break;
+      case "rq-schedule": { const d = ($("rqd-" + id) || {}).value || today(); b.disabled = true; await updateRequest(id, { status: "scheduled", scheduled_date: d, reply: (($("rqn-" + id) || {}).value || "").trim() }, d === today() ? "Added to today's tasks." : `Scheduled for ${fmtDate(d)}.`); break; }
+      case "rq-done": { const note = (($("rqn-" + id) || {}).value || "").trim(); if (b) b.disabled = true; const prev = S.requests.get(id) || {}; await updateRequest(id, { status: "done", resolved_at: nowIso(), reply: note || prev.reply || "" }, "Request done."); break; }
+      case "rq-decline": { const note = (($("rqn-" + id) || {}).value || "").trim(); b.disabled = true; await updateRequest(id, { status: "declined", resolved_at: nowIso(), reply: note }, "Request declined."); break; }
+      case "rq-withdraw": { b.disabled = true; if (await w(() => S.db.collection("requests").doc(id).delete())) toast("Request withdrawn."); break; }
       case "q-resume": qGo(); break;
       case "q-done": { const cur = qCur(); if (cur) { b.disabled = true; await setTaskDone(cur, true); } break; }
       case "q-skip": qAdvance("skip"); break;
@@ -4085,6 +4203,8 @@ a.ds:hover { border-color: var(--blue); }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.callLog && !S.callLog.busy) closeCallLog(); });
   $("compose").addEventListener("mousedown", (e) => { if (e.target.id === "compose" && S.compose && !S.compose.busy) closeCompose(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.compose && !S.compose.busy) closeCompose(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && S.req && !S.req.busy) closeRequest(); });
+  document.addEventListener("focusout", (e) => { if (S._todayStale && e.target.closest && e.target.closest(".rq-box") && !(e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(".rq-box"))) setTimeout(renderToday, 0); });
   document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches && e.target.matches("tr[data-href]")) location.hash = e.target.dataset.href; });
   document.addEventListener("input", (e) => {
     if (e.target.id === "acct-q") { S.q = e.target.value; renderAccounts(); }
@@ -4165,6 +4285,7 @@ a.ds:hover { border-color: var(--blue); }
     const f = e.target; e.preventDefault();
     const accId = S.route.id;
     if (f.id === "cl-form") { saveCallLog(); return; }
+    if (f.id === "req-form") { saveRequest(); return; }
     if (f.id === "cap-form") { await saveCapSettings(false); if (document.activeElement) document.activeElement.blur(); renderCapSettings(); return; }
     if (f.id === "sig-form") {
       if (!S.myOwner) return;
@@ -4252,6 +4373,7 @@ a.ds:hover { border-color: var(--blue); }
       db.collection("tasks").limit(1000).onSnapshot((snap) => { S.tasks = new Map(snap.docs.map((d) => [d.id, d.data()])); S.loaded.t = true; settle(); renderAll(); }, onErr);
       db.collection("prefs").limit(20).onSnapshot((snap) => { S.prefs = new Map(snap.docs.map((d) => [d.id, d.data()])); renderHubspotSettings(); renderMqls(); }, () => {});
       db.collection("hs_audit").limit(500).onSnapshot((snap) => { S.hsAudit = new Map(snap.docs.map((d) => [d.id, d.data()])); renderHubspotSettings(); }, () => {});
+      db.collection("requests").limit(500).onSnapshot((snap) => { S.requests = new Map(snap.docs.map((d) => [d.id, d.data()])); renderToday(); }, () => {});
       db.collection("triage").limit(1000).onSnapshot((snap) => { S.triage = new Map(snap.docs.map((d) => [d.id, d.data()])); renderMqls(); renderSignals(); }, () => {});
       db.collection("templates").limit(200).onSnapshot((snap) => { S.templates = new Map(snap.docs.map((d) => [d.id, d.data()])); renderEmailSettings(); }, () => {});
       db.collection("signatures").limit(50).onSnapshot((snap) => { S.sigs = new Map(snap.docs.map((d) => [d.id, d.data()])); S._sigFor = null; renderEmailSettings(); }, () => {});
