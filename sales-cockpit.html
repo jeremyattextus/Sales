@@ -3852,8 +3852,7 @@ a.ds:hover { border-color: var(--blue); }
     const d8 = new Date(); d8.setHours(8, 0, 0, 0); const d17 = new Date(); d17.setHours(17, 0, 0, 0);
     for (const e of evs) if (!e.mtg && !e.ooo && PE.test(e.title)) { const a = Math.max(d8.getTime(), new Date(e.s).getTime()), b = Math.min(d17.getTime(), new Date(e.e).getTime()); if (b > a) { const c = clip(a, b); blockM += c; if (c) blocks.push({ t: e.title, m: c }); } }
     mm = intM + extM + prepM + blockM;
-    // Deal work: open deal tasks when there are any (due today + overdue, overdue capped at 1h);
-    // otherwise the estimate from deals touched in the last 7 days. Never both, so the same work isn't counted twice.
+    // Deal work: only open deal tasks (due today + overdue, overdue capped at 1h). No tasks, no deal time.
     const t = today(); let dueN = 0, overN = 0;
     for (const [, x] of S.tasks) {
       if (x.status !== "open" || !x.due_date || x.due_date > t) continue;
@@ -3868,15 +3867,10 @@ a.ds:hover { border-color: var(--blue); }
       S._dealShort = `${dueN} due${overN ? ` + ${overN} overdue` : ""} deal task${dueN + overN === 1 ? "" : "s"}`;
       S._dealWhy = `${dueN} deal task${dueN === 1 ? "" : "s"} due today${overN ? ` and ${overN} overdue (counted up to 1h)` : ""} at ${cfg.task_min} min each: ${hrs(dealH)}`;
     } else {
-      const H = SF_STAGE_H(cfg); let wkH = 0; const since = addDays(t, -7);
-      for (const [, a] of S.accounts) {
-        if (a.band !== "deal" || a.sf_excluded || a.sf_closed || a.owner !== owner) continue;
-        const last = [a.last_touch_at ? localDay(a.last_touch_at) : "", a.last_activity_date || ""].sort().pop();
-        if (last >= since) wkH += H[a.stage] || 0;
-      }
-      dealH = wkH / 5;
-      S._dealShort = "estimate, no deal tasks due";
-      S._dealWhy = `no deal tasks due, so deal work is estimated from deals touched this week: ${hrs(dealH)}`;
+      // No deal tasks due means no deal time held back. Log deal work as tasks to reserve time for it.
+      dealH = 0;
+      S._dealShort = "no deal tasks due";
+      S._dealWhy = "no deal tasks due today, so no deal time is held back";
     }
     const wk = capWeeks().slice(-1)[0]; const inb = capInbound(owner, wk);
     const inbH = inb ? inb.hours / 5 : 0;
@@ -3950,7 +3944,7 @@ a.ds:hover { border-color: var(--blue); }
       <div class="eyebrow">Meetings</div>
       <div class="cap-grid">${num("cap-prep", c.ext_prep_min, "Prep and wrap-up per external meeting", "min")}${num("cap-ns", c.noshow_min, "No-show cost (prep, waiting, email and call)", "min")}</div>
       <div class="eyebrow">Deal work, per deal worked that week</div>
-      <div class="small muted">Today uses your open deal tasks (due today, plus overdue up to 1 hour) when there are any; otherwise it uses these weekly hours. A deal counts as worked when its stage or amount changed, you met with the account, or it had cockpit activity or a completed task that week. Pushing only the close date doesn't count.</div>
+      <div class="small muted">Today's goal only holds back time for open deal tasks (due today, plus overdue up to 1 hour); with none due, it holds back nothing. These weekly hours are for the Capacity view on the Activity tab. A deal counts as worked when its stage or amount changed, you met with the account, or it had cockpit activity or a completed task that week. Pushing only the close date doesn't count.</div>
       <div class="cap-grid">${num("cap-task", c.task_min, "Per open deal task (Today)", "min")}${num("cap-sq", c.sq_h, "Sales Qualified", "hours", 0.25)}${num("cap-pr", c.proposal_h, "Proposal", "hours", 0.25)}${num("cap-ng", c.negotiating_h, "Negotiating", "hours", 0.25)}${num("cap-q", c.quote_h, "Building a quote (once, on reaching Proposal)", "hours", 0.25)}</div>
       <div class="eyebrow">Inbound</div>
       <div class="cap-grid">${num("cap-inb", c.inbound_min, "Follow-up per new MQL", "min")}</div>
