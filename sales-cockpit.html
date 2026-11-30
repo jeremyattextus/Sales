@@ -695,6 +695,26 @@ a.ds:hover { border-color: var(--blue); }
 .rq-reply { font-size: 13.5px; padding: 6px 10px; border-left: 3px solid var(--blue); background: var(--surface); border-radius: 6px; }
 .rq-later { padding: 2px 16px 0; }
 .rq-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+
+/* Sign-in */
+.signin { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 24px 16px; background: radial-gradient(1200px 600px at 20% -10%, #069FFF33, transparent), linear-gradient(160deg, #1D4277, #0C1524); overflow-y: auto; }
+.signin[hidden] { display: none; }
+.si-card { width: 100%; max-width: 520px; background: var(--surface); color: var(--ink); border-radius: 20px; padding: 28px 28px 24px; box-shadow: 0 24px 60px rgba(0,0,0,.35); display: grid; gap: 10px; }
+.si-brand { background: #1D4277; margin: -28px -28px 10px; padding: 18px 28px; border-radius: 20px 20px 0 0; }
+.si-brand img { height: 30px; display: block; }
+.si-card h1 { font-family: var(--font-head); font-weight: 500; font-size: 26px; color: var(--heading); margin: 6px 0 0; }
+.si-card p { margin: 0 0 6px; font-size: 14px; }
+.si-opts { display: grid; gap: 10px; }
+.si-opt { display: flex; gap: 14px; align-items: center; text-align: left; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); color: var(--ink); cursor: pointer; font: inherit; }
+.si-opt:hover, .si-opt:focus-visible { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 25%, transparent); outline: none; }
+.si-opt b { display: block; font-family: var(--font-head); font-weight: 500; font-size: 17px; color: var(--heading); }
+.si-av { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--blue); color: #fff; font-family: var(--font-head); font-size: 18px; }
+.who-dot { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--blue); color: #fff; font-family: var(--font-head); font-size: 12px; }
+.who-name { color: var(--bar-ink); }
+.seg[hidden] { display: none; }
+.si-line { margin-top: 4px; }
+.linkish { background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; font: inherit; text-decoration: underline; }
+.banner.whose { display: flex; gap: 8px; align-items: center; font-size: 13.5px; }
 </style>
 
 <header class="bar">
@@ -717,9 +737,7 @@ a.ds:hover { border-color: var(--blue); }
         <button type="button" data-owner="other" aria-pressed="false" id="owner-other">David's</button>
         <button type="button" data-owner="all" aria-pressed="false">All</button>
       </div>
-      <label class="who" for="me-sel">You:
-        <select id="me-sel"><option value="">Pick…</option><option>Jeremy</option><option>David</option></select>
-      </label>
+      <span class="who" id="who"></span>
     </div>
   </div>
 </header>
@@ -739,6 +757,7 @@ a.ds:hover { border-color: var(--blue); }
 <div class="modal" id="compose" hidden></div>
 <div class="modal" id="calllog" hidden></div>
 <div class="modal" id="reqform" hidden></div>
+<div class="signin" id="signin" hidden></div>
 <div class="toast" id="toast" hidden role="status"></div>
 
 <script>
@@ -845,7 +864,7 @@ a.ds:hover { border-color: var(--blue); }
   // ---------- state ----------
   const S = {
     db: null, user: null, mcp: null, meId: null, meName: "",
-    myOwner: store.get("me") || "", canWrite: null,
+    myOwner: "", canWrite: null,
     accounts: new Map(), tasks: new Map(), notes: new Map(), ondeck: new Map(), settings: {},
     loaded: { a: false, t: false, o: false }, dbErr: "", dbAbsent: false,
     owner: store.get("owner") || "mine", todayKind: store.get("todayKind") || "all", q: "", expanded: new Set(),
@@ -1071,10 +1090,44 @@ a.ds:hover { border-color: var(--blue); }
   function renderOwnerSeg() {
     $("owner-other").textContent = `${otherOwner()}'s`;
     $("owner-seg").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.owner === S.owner)));
-    $("me-sel").value = S.myOwner || "";
+    $("owner-seg").hidden = !isMgr();
+    $("who").innerHTML = S.myOwner ? `<span class="who-dot" aria-hidden="true">${esc(initial(S.myOwner))}</span><span class="who-name">${esc(S.myOwner)}</span>` : "";
   }
-  $("owner-seg").addEventListener("click", (e) => { const b = e.target.closest("button[data-owner]"); if (!b) return; S.owner = b.dataset.owner; store.set("owner", S.owner); renderAll(); });
-  $("me-sel").addEventListener("change", (e) => { S.myOwner = e.target.value; store.set("me", S.myOwner); renderAll(); });
+  $("owner-seg").addEventListener("click", (e) => { const b = e.target.closest("button[data-owner]"); if (!b || !isMgr()) return; S.owner = b.dataset.owner; store.set("owner", S.owner); renderAll(); });
+  // ---------- Who's signed in ----------
+  // Jeremy manages and can look at David's work; everyone else gets a view of only their own.
+  const MANAGER = "Jeremy";
+  const isMgr = () => S.myOwner === MANAGER;
+  function setMe(owner, save) {
+    S.myOwner = owner; store.set("me", owner);
+    if (!isMgr()) { S.owner = "mine"; store.set("owner", "mine"); }
+    if (save && S.db && S.meId) S.db.collection("people").doc(S.meId).set({ owner, name: S.meName || "", at: nowIso() }).catch(() => {});
+    $("signin").hidden = true; document.body.style.overflow = "";
+    S.cal.key = ""; renderAll();
+  }
+  function showSignIn() {
+    const el = $("signin"); el.hidden = false; document.body.style.overflow = "hidden";
+    el.innerHTML = `<div class="si-card" role="dialog" aria-modal="true" aria-labelledby="si-h">
+      <div class="si-brand">${$("view-today") ? document.querySelector(".brand img").outerHTML : ""}</div>
+      <h1 id="si-h">Who's working today?</h1>
+      <p class="muted">Pick once. The cockpit remembers you on this claude.ai account and opens your view from then on.</p>
+      <div class="si-opts">${OWNERS.map((o) => `<button type="button" class="si-opt" data-signin="${o}"><span class="si-av">${esc(initial(o))}</span><span><b>${esc(o === "Jeremy" ? "Jeremy O'Hara" : o === "David" ? "David Walker" : o)}</b><span class="small muted">${o === MANAGER ? "Your deals and targets, plus David's" : "Your deals, targets and tasks"}</span></span></button>`).join("")}</div>
+    </div>`;
+  }
+  async function resolveMe() {
+    let owner = "", fromDoc = false;
+    if (S.db && S.meId) {
+      owner = await new Promise((res) => {
+        let unsub = null; const t = setTimeout(() => res(""), 6000);
+        unsub = S.db.doc("people/" + S.meId).onSnapshot((snap) => { clearTimeout(t); setTimeout(() => unsub && unsub(), 0); res((snap.exists && snap.data().owner) || ""); }, () => { clearTimeout(t); res(""); });
+      });
+      fromDoc = OWNERS.includes(owner);
+    }
+    const first = (S.meName || "").split(/\s+/)[0];
+    if (!OWNERS.includes(owner) && OWNERS.includes(first)) owner = first;
+    if (!OWNERS.includes(owner) && !S.meId) owner = store.get("me") || ""; // outside claude.ai there's no account to remember
+    if (OWNERS.includes(owner)) setMe(owner, !fromDoc); else showSignIn();
+  }
 
   // ---------- toast ----------
   let toastT;
@@ -1363,7 +1416,7 @@ a.ds:hover { border-color: var(--blue); }
     if (S.dbAbsent) msg = "The shared board isn't available in this view. Open TextUs Sales Cockpit in claude.ai while signed in.";
     else if (S.dbErr) msg = S.dbErr;
     else if (S.db && S.canWrite === false) { msg = "You can view this board but not change it. Ask Jeremy for edit access."; cls = "banner info"; }
-    else if (S.db && !S.myOwner) { msg = "Pick who you are in the top bar so Mine shows your accounts."; cls = "banner info"; }
+    else if (S.db && !S.myOwner) { msg = "Sign in so the cockpit shows your accounts."; cls = "banner info"; }
     b.className = cls; b.textContent = msg; b.hidden = !msg;
   }
 
@@ -1684,7 +1737,7 @@ a.ds:hover { border-color: var(--blue); }
     const v = (id) => (($(id) || {}).value || "").trim();
     Object.assign(r, { type: v("rq-type"), title: v("rq-title"), details: v("rq-details"), account: v("rq-acc"), needed: v("rq-need") });
     if (!r.title) { r.err = "Add a short summary."; renderRequest(); return; }
-    if (!S.myOwner) { r.err = "Pick who you are in the top bar first."; renderRequest(); return; }
+    if (!S.myOwner) { r.err = "Sign in first."; renderRequest(); return; }
     r.busy = true; r.err = ""; renderRequest();
     const id = rid("r");
     const ok = await w(() => S.db.collection("requests").doc(id).set({ from: S.myOwner, to: REQ_TO, type: r.type, title: r.title.slice(0, 160), details: r.details.slice(0, 4000), account_id: r.account || null, needed_by: r.needed || null, status: "new", created_at: nowIso(), scheduled_date: null, reply: "", resolved_at: null }));
@@ -1796,6 +1849,7 @@ a.ds:hover { border-color: var(--blue); }
   function buildDetailShell() {
     $("view-account").innerHTML = `<div style="display:grid;gap:16px">
       <div id="d-queue"></div>
+      <div id="d-whose"></div>
       <div class="d-topnav"><a class="back" href="#deals" id="d-back">${ic("back")} Active Deals</a><div class="d-step" id="d-step"></div></div>
       <div id="d-head"></div>
       <div class="detail-grid">
@@ -1848,6 +1902,7 @@ a.ds:hover { border-color: var(--blue); }
     const isDeal = a.band === "deal";
     const back = $("d-back"); if (back) { back.href = listHash(a); back.innerHTML = `${ic("back")} ${isDeal ? "Active Deals" : "Target Accounts"}`; }
     renderStep(id, a); renderQueue();
+    const wn = $("d-whose"); if (wn) wn.innerHTML = S.myOwner && a.owner && a.owner !== S.myOwner ? `<div class="banner info whose">${ic("user")} This is <b>${esc(a.owner)}'s</b> ${a.band === "deal" ? "deal" : "target account"}. ${isMgr() ? "You can see it because you manage the team; tasks and notes you add here are logged as yours." : "Leave it to them, or use Request from Jeremy if you need something."}</div>` : "";
     showView(S.route);
     const sfUrl = a.sf_opportunity_id ? `${SF_BASE}/lightning/r/Opportunity/${encodeURIComponent(a.sf_opportunity_id)}/view` : "";
     const openN = openTasks().filter(([, x]) => x.account_id === id).length;
@@ -2667,7 +2722,7 @@ a.ds:hover { border-color: var(--blue); }
 
   function openCompose(accId, cid) {
     const a = S.accounts.get(accId); const c = contactOf(a, cid); if (!a || !c) return;
-    if (!S.myOwner) { toast("Pick who you are in the top bar first, so the email uses your signature."); return; }
+    if (!S.myOwner) { toast("Sign in first, so the email uses your signature."); return; }
     const tpls = [...S.templates.entries()].filter(([, t]) => (t.channel || "email") === "email").sort((x, y) => String(x[1].name).localeCompare(String(y[1].name)));
     const stored = store.get("lastTpl");
     const first = tpls.find(([id]) => id === stored) || tpls[0];
@@ -2756,7 +2811,7 @@ a.ds:hover { border-color: var(--blue); }
   // ---------- Email settings view ----------
   function buildEmailShell() {
     $("view-email").innerHTML = `<div style="display:grid;gap:18px">
-      <div class="day-head"><div><div class="eyebrow"><span class="kind tgt">Outreach</span></div><h1>Settings</h1><div class="sub">Your email signature, shared templates, HubSpot permissions, and capacity assumptions.</div></div><div class="head-r"><span class="conn-pill" id="gm-conn"></span><a class="btn ghost" href="#targets">${ic("back")} Target Accounts</a></div></div>
+      <div class="day-head"><div><div class="eyebrow"><span class="kind tgt">Outreach</span></div><h1>Settings</h1><div class="small muted si-line">Signed in as <b id="si-who"></b> · <button class="linkish" type="button" data-act="switch-user">Not you? Switch</button></div><div class="sub">Your email signature, shared templates, HubSpot permissions, and capacity assumptions.</div></div><div class="head-r"><span class="conn-pill" id="gm-conn"></span><a class="btn ghost" href="#targets">${ic("back")} Target Accounts</a></div></div>
       <div class="detail-grid">
         <div class="panel"><div class="panel-head"><h2 id="sig-h">Your signature</h2></div><div class="panel-body" id="sig-body"></div></div>
         <div class="panel"><div class="panel-head"><h2>Templates</h2><button class="btn ghost" type="button" data-act="tpl-new">${ic("plus")} New</button></div><div class="panel-body" id="tpl-body"></div></div>
@@ -2770,9 +2825,10 @@ a.ds:hover { border-color: var(--blue); }
     if (!$("sig-body")) buildEmailShell();
     renderHubspotSettings();
     renderCapSettings();
+    if ($("si-who")) $("si-who").textContent = S.myOwner || "nobody yet";
     const gc = $("gm-conn"); gc.className = "conn-pill " + (S.gm.state === "ok" ? "ok" : S.gm.state === "bad" ? "bad" : ""); gc.textContent = S.gm.state === "ok" ? "Gmail connected" : S.gm.state === "bad" ? "Gmail unavailable" : "Checking Gmail…";
     const sb = $("sig-body");
-    if (!S.myOwner) sb.innerHTML = `<div class="small muted">Pick who you are in the top bar to set up your signature.</div>`;
+    if (!S.myOwner) sb.innerHTML = `<div class="small muted">Sign in to set up your signature.</div>`;
     else if (S._sigFor !== S.myOwner || !sb.querySelector("form")) {
       S._sigFor = S.myOwner; const sg = mySig();
       $("sig-h").textContent = `${S.myOwner}'s signature`;
@@ -3278,7 +3334,7 @@ a.ds:hover { border-color: var(--blue); }
   // Settings: switches + change log
   function renderHubspotSettings() {
     const el = $("hs-settings"); if (!el) return;
-    if (!S.myOwner) { el.innerHTML = `<div class="small muted">Pick who you are in the top bar to set your HubSpot preferences.</div>`; return; }
+    if (!S.myOwner) { el.innerHTML = `<div class="small muted">Sign in to set your HubSpot preferences.</div>`; return; }
     const pr = hsPrefs(); const ro = canWrite() ? "" : "disabled";
     const sw = (k, title, desc) => `<label class="hs-sw"><input type="checkbox" data-hs-pref="${k}" ${pr[k] ? "checked" : ""} ${ro}><span><b>${title}</b><span class="small muted">${desc}</span></span></label>`;
     const log = [...S.hsAudit.entries()].sort((a, b) => String(b[1].at).localeCompare(String(a[1].at))).slice(0, 30);
@@ -4079,6 +4135,7 @@ a.ds:hover { border-color: var(--blue); }
     const tlb = e.target.closest("[data-tl]"); if (tlb) { S.tlFilter = tlb.dataset.tl; S.tlAll = false; renderTimeline(); return; }
     const call = e.target.closest("a.call");
     if (call) { const acc = call.dataset.acc, cid = call.dataset.cid, num = call.textContent.trim(); if (acc && canWrite()) setTimeout(() => openCallLog(acc, cid, num, "call"), 400); return; }
+    const si = e.target.closest("[data-signin]"); if (si) { setMe(si.dataset.signin, true); toast(`Signed in as ${si.dataset.signin}.`); return; }
     const qs = e.target.closest("[data-qstart]"); if (qs && !e.metaKey && !e.ctrlKey) { e.preventDefault(); qStart(qs.dataset.qstart); return; }
     const tk = e.target.closest("[data-tkind]"); if (tk) { S.todayKind = tk.dataset.tkind; store.set("todayKind", S.todayKind); renderToday(); return; }
     const tg = e.target.closest('[data-act="toggle-row"]'); if (tg) { const id = tg.dataset.id; S.expanded.has(id) ? S.expanded.delete(id) : S.expanded.add(id); renderAccounts(); return; }
@@ -4097,6 +4154,7 @@ a.ds:hover { border-color: var(--blue); }
       case "done": setTaskDone(id, true); break;
       case "q-start": qStart(); break;
       case "req-open": openRequest(); break;
+      case "switch-user": showSignIn(); break;
       case "req-close": closeRequest(); break;
       case "rq-schedule": { const d = ($("rqd-" + id) || {}).value || today(); b.disabled = true; await updateRequest(id, { status: "scheduled", scheduled_date: d, reply: (($("rqn-" + id) || {}).value || "").trim() }, d === today() ? "Added to today's tasks." : `Scheduled for ${fmtDate(d)}.`); break; }
       case "rq-done": { const note = (($("rqn-" + id) || {}).value || "").trim(); if (b) b.disabled = true; const prev = S.requests.get(id) || {}; await updateRequest(id, { status: "done", resolved_at: nowIso(), reply: note || prev.reply || "" }, "Request done."); break; }
@@ -4362,9 +4420,8 @@ a.ds:hover { border-color: var(--blue); }
     if (user) {
       try { const me = await user.me(); S.meId = me && me.id; S.meName = (me && me.name) || ""; } catch {}
       try { S.canWrite = await user.can("data.write"); } catch { S.canWrite = null; }
-      const first = (S.meName || "").split(/\s+/)[0];
-      if (OWNERS.includes(first) && S.myOwner !== first) { S.myOwner = first; store.set("me", first); if ($("in-owner")) $("in-owner").value = first; }
     }
+    resolveMe();
     if (db) {
       const onErr = (e) => { console.error("db", e); S.dbErr = e && e.code === "revoked" ? "Your access to this board changed. Reload the page." : `The board couldn't load (${(e && e.code) || "error"}). Reload the page.`; S.loaded.a = S.loaded.t = S.loaded.o = true; renderAll(); };
       const loadT = setTimeout(() => { if (!S.loaded.a || !S.loaded.t) { S.dbErr = "The board is taking a while to load. Check your connection and reload."; renderBanner(); } }, 10000);
