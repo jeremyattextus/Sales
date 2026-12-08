@@ -63,6 +63,26 @@ thread: `label_thread` with the folder label, then `unlabel_thread` with `[INBOX
 | Query | Folder |
 |---|---|
 | `in:inbox from:billing@textus.com` | billing_textus |
+| `in:inbox from:(docusign.net OR pandadoc.net OR adobesign.com OR echosign.com)` | contracts (star if it asks for the user's signature and isn't completed) |
+| `in:inbox from:calendar-notification@google.com` or subject starts `Invitation:` / `Accepted:` / `Declined:` / `Tentatively Accepted:` / `Updated invitation` / `Canceled event` | calendar |
+| `in:inbox category:promotions` (vendor marketing) | outreach |
+
+For rules after billing, check the shown sender/subject before filing; skip threads where the
+user has replied or that are on the protected list (below).
+
+## Step 2b — Archive old mail (90+ days, user-approved)
+
+Archive every inbox thread whose **newest** message is more than 90 days old into
+`Filed/Old Mail (90+ days)`. Search previews show the newest *matching* message, not the
+newest message in the thread, so `older_than:90d` alone would catch active deals. Do this:
+
+1. Build the **protected list**: thread IDs from `is:starred`, `label:live-opps`, and every
+   thread with a message in the last 90 days (search `in:inbox after:D before:D+1` day by day
+   — one query per day keeps each under the 50-result cap).
+2. Search `in:inbox before:{today-90d}` in date windows (narrow enough to return < 50), and
+   archive every thread not on the protected list.
+3. Gmail IDs are hex timestamps: `int(id,16) >> 20` ≈ epoch ms of that message — handy for
+   sanity checks.
 
 Only the **sender** matters here. Threads where `billing@textus.com` is merely CC'd
 (e.g. a colleague emailing a customer's AP team) are customer conversations — leave them
@@ -106,6 +126,10 @@ The user owes someone something. Typical signs:
   a question or an objection — these are the user's own deals and are high priority.
 - The user said they'd do something ("I'll send it over", "will circle back") and the
   thread shows they haven't yet.
+- **Former reps' customers:** a customer wrote to a former rep (e.g. Nick Eberly, Vince,
+  Chris Noguera) and it's unanswered → star it **only if** none of support@, billing@,
+  implementations@, or the CSMs (Casey Galloway, Anne, Chris Snow) @textus.com are on the
+  thread. If one of them is, leave it — they own it.
 
 Action: `label_thread` with `[STARRED, <followup>]`.
 
