@@ -1,53 +1,90 @@
 ---
 name: inbox-clean
-description: Clean and organize the user's Gmail inbox. Archives cold outreach and vendor sales pitches, stars threads that need a follow-up from the user, and archives conversations that are closed. Use when the user runs /inbox-clean or asks to clean, triage or organize their inbox.
-argument-hint: "[dry-run] [days=30] [max=200]"
+description: Clean and organize the user's Gmail inbox. Files calendar invites, receipts, billing, contracts and automated notifications into folders; archives cold outreach and vendor sales pitches; stars threads that need a follow-up from the user; archives conversations that are closed. Use when the user runs /inbox-clean or asks to clean, triage or organize their inbox.
+argument-hint: "[dry-run] [days=30|all] [max=200]"
 ---
 
 # Inbox Clean
 
 Triage the user's Gmail inbox using the Gmail connector (`mcp__Gmail__*` tools).
 Every action is reversible: this skill only **archives** (removes `INBOX`), **stars**
-(adds `STARRED`) and adds its own audit labels. It never trashes, deletes, marks spam,
-sends, replies or drafts anything.
+(adds `STARRED`), **marks read** (removes `UNREAD`, only where a rule says so) and adds
+labels. It never trashes, deletes, marks spam, sends, replies or drafts anything.
 
 ## Arguments
 
 Parse `$ARGUMENTS` (all optional, any order):
 
 - `dry-run` — classify and report only; change nothing in Gmail.
-- `days=N` — only look at inbox threads newer than N days. Default `30`.
-- `max=N` — stop after N threads. Default `200`.
+- `days=N` — only judge inbox threads newer than N days. Default `30`. `days=all` = whole inbox.
+- `max=N` — stop judging after N threads. Default `200`. (Sender rules in Step 2 are
+  not counted against `max`; they always sweep the whole inbox.)
+
+## Folders (Gmail labels)
+
+| Key | Label | Archive? | Mark read? |
+|---|---|---|---|
+| billing_textus | `Filed/TextUs Billing` | yes | yes |
+| calendar | `Filed/Calendar` | yes | no |
+| receipts | `Filed/Receipts & Billing` | yes | no |
+| contracts | `Filed/Contracts` | yes | no |
+| notifications | `Filed/Notifications` | yes | no |
+| hr | `Filed/HR & Benefits` | yes | no |
+| outreach | `Inbox Cleaner/Sales Outreach` | yes | no |
+| closed | `Inbox Cleaner/Closed` | yes | no |
+| followup | `Inbox Cleaner/Follow Up` | no (star) | no |
+
+**Reuse what the user already has.** In Step 1, call `list_labels`. If the user already
+has a label that clearly serves one of these purposes (e.g. their own "Receipts",
+"Calendar", "Contracts", "Billing" label), use that label's ID instead of creating the
+`Filed/…` one. Only create labels that have no existing equivalent. Never repurpose the
+user's deal labels (`Live Opps`, `Closed Won`, `Lost`, `Outbound`, `Channel`, `Internal`,
+`Support`) for filing.
 
 ## Step 1 — Setup
 
 1. Find the user's own address: `search_threads` with `query: "in:sent"`, `pageSize: 1`,
    then `get_thread` with `messageFormat: METADATA_ONLY` on the result and take the
    sender. Their company domain is the part after `@` (internal colleagues share it).
-2. Unless `dry-run`: call `list_labels`. Create any of these that are missing with
-   `create_label` and record their IDs:
-   - `Inbox Cleaner/Sales Outreach` (colorPreset `LABEL_COLOR_PRESET_GRAY`)
-   - `Inbox Cleaner/Closed` (colorPreset `LABEL_COLOR_PRESET_GREEN`)
-   - `Inbox Cleaner/Follow Up` (colorPreset `LABEL_COLOR_PRESET_ORANGE`)
+2. Unless `dry-run`: `list_labels`, map each folder key above to a label ID (reusing
+   existing labels per the rule above), and `create_label` any that are missing.
+   Create `Filed/TextUs Billing` with `labelListVisibility: LABEL_HIDE` (the user never
+   wants to see it).
 
-## Step 2 — Collect threads
+## Step 2 — Sender rules (bulk, whole inbox)
 
-`search_threads` with `query: "in:inbox newer_than:{days}d"`, `view: THREAD_VIEW_SUMMARY`,
-`pageSize: 50`, following `pageToken` until there are no more pages or `max` is reached.
+These are certain matches; apply them without reading the threads. For each rule, page
+through `search_threads` (`view: THREAD_VIEW_IDS_ONLY`, `pageSize: 50`) and for every
+thread: `label_thread` with the folder label, then `unlabel_thread` with `[INBOX]`
+(plus `UNREAD` when the folder says mark read).
 
-Skip any thread that is already `STARRED` — the user starred it, leave it alone.
+| Query | Folder |
+|---|---|
+| `in:inbox from:billing@textus.com` | billing_textus |
 
-## Step 3 — Classify each thread
+Only the **sender** matters here. Threads where `billing@textus.com` is merely CC'd
+(e.g. a colleague emailing a customer's AP team) are customer conversations — leave them
+to Step 4.
 
-Search previews are partial. For any thread that isn't an obvious single-message
-pitch from the snippet, call `get_thread` (`messageFormat: PLAIN_TEXT`) and read it
-before deciding. Work through the rules **in order**; the first match wins.
+To add a "never show me this" sender, add a row to this table.
+
+## Step 3 — Collect threads to judge
+
+`search_threads` with `query: "in:inbox newer_than:{days}d"` (just `in:inbox` for
+`days=all`), `view: THREAD_VIEW_SUMMARY`, `pageSize: 50`, following `pageToken` until
+there are no more pages or `max` is reached.
+
+Skip threads that are already `STARRED` (the user starred them) or already handled in Step 2.
+
+## Step 4 — Classify each thread
+
+Search previews are partial. For any thread you can't decide confidently from the sender
+and snippet, call `get_thread` (`messageFormat: PLAIN_TEXT`) and read it. Work through the
+rules **in order**; the first match wins.
 
 ### A. PROTECT — leave untouched
-- Calendar invites/updates, security alerts, 2FA codes, password resets, receipts,
-  invoices, contracts/e-signature requests (DocuSign, PandaDoc, etc.), HR/payroll/benefits.
-- Anything from someone at the user's own company domain that isn't clearly resolved
-  (internal threads go to B or D, never C).
+- 2FA codes, password resets and security alerts less than 24 hours old.
+- Threads carrying the user's `Live Opps` label: never archive (rule B may still star them).
 - Anything you are not confident about. **When in doubt, leave it in the inbox.**
 
 ### B. FOLLOW UP — star it (keep in inbox)
@@ -60,9 +97,31 @@ The user owes someone something. Typical signs:
 - The user said they'd do something ("I'll send it over", "will circle back") and the
   thread shows they haven't yet.
 
-Action: `label_thread` with `[STARRED, <Follow Up label id>]`.
+Action: `label_thread` with `[STARRED, <followup>]`.
 
-### C. COLD OUTREACH / SALES MOTION — archive
+### C. FILE — move to a folder and archive
+Automated or administrative mail that the user doesn't need in the inbox:
+
+- **calendar** — meeting invitations, updates, cancellations, and accept/decline
+  notices ("Accepted: …", "Invitation: …", "Updated invitation", Calendly/Chili Piper
+  booking confirmations). The events stay on the calendar after archiving.
+- **receipts** — receipts, invoices, payment confirmations, subscription renewals,
+  expense reports (Expensify, Ramp, Brex, Amazon, airlines, Uber/Lyft, SaaS billing).
+  Not a customer's AP/billing conversation that involves the user's account — that is B or E.
+- **contracts** — DocuSign, PandaDoc, Adobe Sign, Ironclad and similar: completed
+  envelopes, signed copies, order forms. If the latest message is a request for the
+  **user's own signature** that hasn't been completed, also add `STARRED` and
+  `<followup>`.
+- **hr** — payroll, pay stubs, benefits, PTO, open enrollment, HR system notices.
+- **notifications** — automated system mail that needs no reply: CRM/tool notifications
+  (HubSpot, Salesforce, Gong, Zoom, Slack, Google Drive/Docs share & comment alerts,
+  Jira), digests, "your report is ready", shipping updates, security alerts > 24h old.
+  If a notification contains a specific request aimed at the user (e.g. a Google Doc
+  comment assigning them a task), use B instead.
+
+Action: `label_thread` with `[<folder>]`, then `unlabel_thread` with `[INBOX]`.
+
+### D. COLD OUTREACH / SALES MOTION — archive
 Someone is trying to sell **to** the user. Typical signs:
 - External sender the user has **never replied to** (no message from the user's address
   in the thread), pitching a product, service, agency, offshore team, lead list, SEO,
@@ -73,44 +132,46 @@ Someone is trying to sell **to** the user. Typical signs:
 - Vendor marketing: webinar invites, product newsletters, event promos, "your free trial
   is ending", case-study blasts, partnership/sponsorship pitches.
 
-**Never** classify as C if the user has sent any message in the thread, or the sender
+**Never** classify as D if the user has sent any message in the thread, or the sender
 is a prospect/customer replying to the user's own outreach — that's the user's pipeline.
 
-Action: `unlabel_thread` with `[INBOX]`, then `label_thread` with `[<Sales Outreach label id>]`.
+Action: `label_thread` with `[<outreach>]`, then `unlabel_thread` with `[INBOX]`.
 
-### D. CLOSED — archive
+### E. CLOSED — archive
 The conversation is finished and nobody owes anything:
 - The latest message is an acknowledgement/wrap-up: "thanks!", "sounds good", "done",
   "confirmed", "see you then", "received", "great, all set".
 - The question was answered and no new ask followed.
-- Automated notifications that need no action (shipped, completed, FYI digests) and are
-  more than 2 days old.
 
 Not closed: the user sent the last message and it asks something (they're waiting on a
-reply) — leave that in the inbox (rule A).
+reply) — leave that in the inbox.
 
-Action: `unlabel_thread` with `[INBOX]`, then `label_thread` with `[<Closed label id>]`.
+Action: `label_thread` with `[<closed>]`, then `unlabel_thread` with `[INBOX]`.
 
 ### Everything else
 Leave it alone.
 
-In `dry-run`, record the decision for each thread but make no Gmail changes.
+In `dry-run`, record every decision (including Step 2 counts) but make no Gmail changes.
 
-## Step 4 — Report
+## Step 5 — Report
 
 Reply with a short summary, then one table per category that had threads:
 
 ```
 Inbox Clean — {date} — {N} threads reviewed {(dry run)}
-⭐ Starred for follow-up: X   📦 Archived outreach: Y   ✅ Archived closed: Z   ⏸ Left alone: W
+⭐ Follow-up: A   🗂 Filed: B (TextUs Billing x, Calendar y, Receipts z, Contracts …, HR …, Notifications …)
+📦 Outreach archived: C   ✅ Closed archived: D   ⏸ Left alone: E
 ```
 
 Table columns: **From** (display name) | **Subject** | **Why** (≤10 words) | link (the
 thread's `viewUrl`). List Follow Up first, since those are what the user needs to act on.
-Don't list the "left alone" threads individually unless there are fewer than 10.
+For filed threads and TextUs Billing, give counts per folder only — no rows. Don't list
+"left alone" threads individually unless there are fewer than 10.
 
-End with the undo note: everything archived is under the `Inbox Cleaner/…` labels in
-Gmail; to restore a thread, open it and click "Move to Inbox".
+Mention any new labels that were created this run.
+
+End with the undo note: everything archived is under the `Filed/…` and `Inbox Cleaner/…`
+labels in Gmail; to restore a thread, open it and click "Move to Inbox".
 
 ## Safety rules
 - Only the actions above. No trash, spam, send, reply, forward or draft.
