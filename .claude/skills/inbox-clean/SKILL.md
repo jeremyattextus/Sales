@@ -53,8 +53,10 @@ user's deal labels (`Live Opps`, `Closed Won`, `Lost`, `Outbound`, `Channel`, `I
 
 ## Step 2 — Sender rules (bulk, whole inbox)
 
-These are certain matches; apply them without reading the threads. For each rule, page
-through `search_threads` (`view: THREAD_VIEW_IDS_ONLY`, `pageSize: 50`) and for every
+These are certain matches; apply them without reading the threads. For each rule, repeat
+`search_threads` (`view: THREAD_VIEW_IDS_ONLY`, `pageSize: 50`) — once threads are archived
+they drop out of `in:inbox`, so re-running the same query gives the next batch; in a
+dry run, use `resultCountEstimate` for the count — and for every
 thread: `label_thread` with the folder label, then `unlabel_thread` with `[INBOX]`
 (plus `UNREAD` when the folder says mark read).
 
@@ -70,11 +72,19 @@ To add a "never show me this" sender, add a row to this table.
 
 ## Step 3 — Collect threads to judge
 
-`search_threads` with `query: "in:inbox newer_than:{days}d"` (just `in:inbox` for
-`days=all`), `view: THREAD_VIEW_SUMMARY`, `pageSize: 50`, following `pageToken` until
-there are no more pages or `max` is reached.
+`search_threads` with `query: "in:inbox -from:billing@textus.com newer_than:{days}d"`
+(drop `newer_than` for `days=all`), `view: THREAD_VIEW_MINIMAL`, `pageSize: 50`.
 
-Skip threads that are already `STARRED` (the user starred them) or already handled in Step 2.
+**Paging:** the connector may not return a `pageToken`. If it doesn't, page by date:
+repeat the search adding `before:YYYY/MM/DD` set to the oldest message date seen so far,
+skipping thread IDs already collected, until a search returns nothing new or `max` is reached.
+
+**Context budget:** `get_thread` on long deal threads is very large. For batches of more
+than ~15 threads that need reading, hand them to subagents (read-only, return one line per
+thread: id | from | subject | decision | why | viewUrl) instead of reading them inline.
+
+Skip threads where any message is already `STARRED` (the user starred them) or that were
+already handled in Step 2. List skipped starred threads by count in the report.
 
 ## Step 4 — Classify each thread
 
