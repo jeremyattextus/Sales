@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Courier+Prime:wght@400;700&family=Archivo+Narrow:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%}
+  body{width:1080px;height:1440px;background:
+     radial-gradient(ellipse at 30% 20%,#8a7a66 0%,#5d5145 60%,#3f372f 100%);
+     display:flex;align-items:center;justify-content:center;overflow:hidden;font-family:'Archivo Narrow',Arial,sans-serif}
+  .card{width:820px;height:1260px;background:linear-gradient(170deg,#fbf6e6 0%,#f1e9d0 70%,#e9dfc2 100%);
+     transform:rotate(-2.2deg);box-shadow:18px 26px 40px rgba(0,0,0,.55),0 0 0 1px #c9bb95 inset;
+     padding:38px 44px;box-sizing:border-box;position:relative;color:#2b2a26}
+  .card:after{content:"";position:absolute;inset:0;background:
+     linear-gradient(115deg,rgba(255,255,255,.18) 0%,rgba(255,255,255,0) 40%,rgba(0,0,0,.06) 100%);pointer-events:none}
+  .hdr{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #2b2a26;padding-bottom:10px}
+  .hdr h1{margin:0;font-size:44px;letter-spacing:2px}
+  .hdr .sub{font-size:20px;text-align:right;line-height:1.3}
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:14px 30px;margin:22px 0 18px;font-size:22px}
+  .f{border-bottom:2px solid #6b6455;padding-bottom:2px;display:flex;gap:10px;align-items:baseline}
+  .f b{font-size:17px;letter-spacing:1px;color:#5a5446;white-space:nowrap}
+  .hw{font-family:'Caveat',cursive;font-size:38px;color:#1d3a8a;line-height:1}
+  table{width:100%;border-collapse:collapse;margin-top:8px}
+  th{font-size:17px;letter-spacing:1px;background:#2b2a26;color:#f1e9d0;padding:8px 4px}
+  td{border:2px solid #6b6455;height:118px;text-align:center;font-family:'Courier Prime',monospace;font-size:27px;color:#6a1b9a;font-weight:700}
+  td.day{font-family:'Archivo Narrow';color:#2b2a26;font-size:22px;width:110px;line-height:1.25}
+  td.day span{font-size:17px;color:#5a5446;font-weight:500}
+  .ap{font-size:17px}
+  .empty{color:transparent}
+  .foot{margin-top:24px;font-size:19px;display:grid;grid-template-columns:1fr 1fr;gap:26px}
+  .sig{border-bottom:2px solid #6b6455;height:52px;position:relative}
+  .sig .hw{position:absolute;left:8px;bottom:-4px;font-size:46px}
+  .lbl{font-size:15px;letter-spacing:1px;color:#5a5446;margin-top:4px}
+  .note{margin-top:20px;font-size:15px;color:#5a5446;text-align:center;letter-spacing:.5px}
+  .demo{position:absolute;right:36px;bottom:24px;font-size:13px;color:#8c836c;letter-spacing:1px}
+</style></head><body>
+<div class="card">
+  <div class="hdr">
+    <h1>WEEKLY TIME CARD</h1>
+    <div class="sub"><b>CEDAR RIDGE PACKAGING CO.</b><br>Time Clock #2 · Break Room</div>
+  </div>
+  <div class="fields">
+    <div class="f"><b>EMPLOYEE</b><span class="hw">Jordan Reyes</span></div>
+    <div class="f"><b>BADGE #</b><span class="hw">40718</span></div>
+    <div class="f"><b>DEPT / SHIFT</b><span class="hw">Production · 1st</span></div>
+    <div class="f"><b>WEEK OF</b><span class="hw">12/7/26 – 12/11/26</span></div>
+  </div>
+  <table>
+    <tr><th>DAY</th><th>IN</th><th>LUNCH OUT</th><th>LUNCH IN</th><th>OUT</th></tr>
+    <tr><td class="day">MON<br><span>12/7</span></td><td>6:58<span class="ap">A</span></td><td>11:02<span class="ap">A</span></td><td>11:31<span class="ap">A</span></td><td>3:29<span class="ap">P</span></td></tr>
+    <tr><td class="day">TUE<br><span>12/8</span></td><td>7:01<span class="ap">A</span></td><td>11:00<span class="ap">A</span></td><td>11:30<span class="ap">A</span></td><td>3:31<span class="ap">P</span></td></tr>
+    <tr><td class="day">WED<br><span>12/9</span></td><td>6:55<span class="ap">A</span></td><td>11:05<span class="ap">A</span></td><td>11:34<span class="ap">A</span></td><td class="empty">—</td></tr>
+    <tr><td class="day">THU<br><span>12/10</span></td><td>7:00<span class="ap">A</span></td><td>10:59<span class="ap">A</span></td><td>11:29<span class="ap">A</span></td><td>3:29<span class="ap">P</span></td></tr>
+    <tr><td class="day">FRI<br><span>12/11</span></td><td class="empty">—</td><td class="empty">—</td><td class="empty">—</td><td class="empty">—</td></tr>
+  </table>
+  <div class="foot">
+    <div><div class="sig"><span class="hw">J. Reyes</span></div><div class="lbl">EMPLOYEE SIGNATURE</div></div>
+    <div><div class="sig"></div><div class="lbl">SUPERVISOR SIGNATURE</div></div>
+  </div>
+  <div class="note">Report missed punches to your staffing office the same day. Lunch is 30 min unpaid.</div>
+  <div class="demo">SAMPLE · FICTIONAL DEMO DATA</div>
+</div>
+</body></html>
