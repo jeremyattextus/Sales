@@ -50,12 +50,16 @@ Reply from your phone (one text at a time, then "work the inbox" after each, or 
 **Expect:** options A / B / C. **Type:** `Send B.`
 **Say:** "That's Paul's suggested prompts for employment specialists. Click, don't type."
 
-## Scene 4 — Placement check-ins (1.5 min)
-**(Do the reset first if you're using one phone.)**
+## Scene 4 — Placed: PPE reminder + check-ins (1.5 min)
+**On camera, in the sheet:** on your A-1003 row, set Status = **Placed**, **W Start Date** = tomorrow, **X Shift Start Time** = `3:00 PM` (2nd shift forklift). *(Say: "The recruiter places him. That's the only thing they touch.")*
 **Type:**
-> [Your name] starts at Cedar Ridge tomorrow on 1st shift, 7 AM. Set up the first-week check-ins. For the demo, also send a compressed version: the first 3 check-ins 2 minutes apart starting now.
+> Work the inbox.
 
-**Expect:** a table of the full schedule (local + UTC times and texts) → approve → `schedule_message` ids returned, contact added to **New Placements (Check-ins)**. Within a few minutes your phone gets "Did you find Dana Whitfield OK…?"
+**Expect:** "NEW PLACEMENT" in the Inbox Plan, then a schedule table. Row 1 is the **PPE reminder** pulled from the Cedar Ridge file (steel-toe boots required, arrive 2:30 at Door 1, ask for Dana Whitfield), followed by the check-ins.
+**Type:**
+> Approve. For the demo, also send a compressed copy now: the PPE reminder and the first 2 check-ins, 2 minutes apart.
+
+**Expect:** `schedule_message` ids, contact added to **New Placements (Check-ins)**, and column **Y** filled. Your phone gets the PPE text within about 2 minutes.
 Reply from your phone: `Found her, all good. When is payday?`
 **Type:** `Work the inbox.` → Claude answers "Every Friday, direct deposit…" from the FAQ.
 Optional escalation: reply `my supervisor yelled at me and I don't think I'm coming back` → Claude puts it at the top as **NEEDS A HUMAN**, assigns it to you, and drafts a holding reply.
@@ -65,11 +69,11 @@ Optional escalation: reply `my supervisor yelled at me and I don't think I'm com
 ## Scene 5 — Time card, exact time (2 min)
 From your phone, **text `assets/mock-timecard.jpg`** to (720) 637-5932 with: `here's my time card`
 **Type:** `Work the inbox.`
-**Expect:** Claude detects the time card. If it can't open the image from TextUs, it asks you to drag it in, so drag `mock-timecard.jpg` into the chat. It builds the table and drafts:
+**Expect:** Claude detects the time card. If it can't open the image from TextUs, it asks you to drag it in, so drag `mock-timecard.jpg` into the chat. It matches **Jordan Reyes (A-0998)** in Applicants and writes 5 rows to the **Time Cards** tab: Wed OUT blank and flagged, Fri flagged as a possible absence. Then it adds a **Payroll Summary** row showing **24:01 so far** (computed by the sheet). *(Show the sheet: "The AI reads the photo. The spreadsheet does the payroll math, so it's auditable.")* It also notes you texted from a different number than Jordan's on file, which is expected. To skip that note, put your cell in A-0998 column E before recording. Then it drafts:
 > "Mon 8:02, Tue 8:00, Thu 7:59. Wed shows a clock-in at 6:55 AM but no clock-out. What time did you clock out Wed? Also, we don't see punches for Fri. Were you off that day?"
 
 Reply from your phone: `clocked out at 3:30 wed. I was sick friday`
-**Work the inbox** → Claude recalculates and texts "Total 32 hrs 7 min (32.12). Reply YES…". Reply `YES` → **work the inbox** → payroll line.
+**Work the inbox** → Claude writes `3:30 PM` into Wed's Out cell and marks Fri `Absent - associate: sick`. Payroll Summary now reads **32:07 / 32.12**, and Claude texts "Total 32 hrs 7 min (32.12). Reply YES…". Reply `YES` → **work the inbox** → Payroll Summary Status = **Confirmed** (green) + payroll line.
 
 **Answer key (check Claude's math):**
 | Day | In | Lunch out | Lunch in | Out | Total | Decimal |
@@ -101,7 +105,7 @@ Paste this into the Project chat:
 > Demo reset: for my contact (<your cell>), set these contact data keys to null: qual_name, qual_work_type, qual_experience, qual_work_history, qual_pay, qual_shift, qual_location, qual_other_skills, qual_status, qual_summary, tc_week, tc_hours_confirmed_so_far, tc_open_items, tc_status, placement_client, placement_start, placement_shift. Remove me from groups Y3nMe2, NP2Jb8, Y16jan. Unassign me from the conversation. Cancel any scheduled messages to my number. Don't send any texts.
 
 Then reset the sheet row (Claude can do it, so add this to the same message):
-> In the Applicant Tracker, clear J:V on my A-1003 row and set Status (I) back to New.
+> In the Applicant Tracker: on my A-1003 row clear J:V and Y, and set Status (I) back to New. In Time Cards, clear A:K and N:P for Jordan's rows (don't touch L:M). In Payroll Summary, clear A:C and F:I for Jordan's row (don't touch D:E).
 
 Or delete the row and re-add it on camera, which looks better for Scene 1. In the TextUs web app, close the conversation so the next take starts clean.
 

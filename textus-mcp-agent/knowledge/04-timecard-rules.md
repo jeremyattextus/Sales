@@ -30,6 +30,9 @@ Example:
 Final confirmation:
 > "Thanks! Your total for 12/7–12/11 is 32 hrs 7 min (32.12 hrs). Reply YES if that looks right and it will be on Friday's check."
 
+## Where it's recorded
+The Applicant Tracker sheet has a **Time Cards** tab (one row per day) and a **Payroll Summary** tab (one row per associate per week). The agent writes the punches exactly as read from the card. The sheet's formulas compute day totals (L, M) and weekly totals (D, E) with no rounding. Missing punches stay blank until the associate answers. See the project instructions, "Write the time card to the sheet".
+
 ## Payroll-ready line (for the user)
 `Associate | Week | Total H:MM | Decimal | Notes`
 e.g. `Jordan Reyes | 12/7–12/11/2026 | 32:07 | 32.12 | Wed OUT 3:30 PM per associate text (needs supervisor sign-off); Fri absent (associate: off sick)`

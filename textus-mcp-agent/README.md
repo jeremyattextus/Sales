@@ -8,13 +8,17 @@ A Claude Project that uses the TextUs MCP connector (Kevin's Internal MCP Connec
 | Basic inquiry call: type of work, pay, shifts, area (East vs West Morristown), 2 years of work history, then hand to a recruiter's queue | **Job 1**: qualification + handoff (TextUs group + assignment) |
 | Answer basic questions and client questions after hours ("Do I need steel toes?") | **Job 2**: FAQ + client orientation knowledge |
 | Suggested prompts for recruiters ("peas or corn") | **Job 3**: A/B/C reply options |
-| Time cards by text, exact time (no rounding), missed punches and absences, confirm with the associate | **Job 4**: time card math + confirmation text |
-| QC check-ins: day 1 morning/lunch/end of day, day 2, end of week, then weekly | **Job 5**: `schedule_message` sequence + reply triage |
+| Time cards by text, exact time (no rounding), missed punches and absences, confirm with the associate | **Job 4**: read the photo → write punches to the **Time Cards** tab (sheet formulas do the exact math) → **Payroll Summary** → confirmation text |
+| QC check-ins: day 1 morning/lunch/end of day, day 2, end of week, then weekly (+ first-day PPE reminder) | **Job 5**: start date from **Applicants W/X** → PPE reminder from the client file → `schedule_message` sequence → reply triage |
 
 ## What's already set up
 - **TextUs account:** `textus-jeremy-customer-demo-primary`, texting number **(720) 637-5932**
 - **TextUs groups created:** `MCP Agent - Ready for Recruiter` (Y3nMe2), `MCP Agent - New Placements (Check-ins)` (NP2Jb8), `MCP Agent - Time Card Follow-up` (Y16jan)
-- **Google Sheet:** [TextUs MCP Agent - Applicant Tracker (Demo)](https://docs.google.com/spreadsheets/d/1Mk4QFkxA79N0xl4eEKcf0D_6iXKz3izDwkmycH-xhCY/edit), tab `Applicants`, with 2 finished example rows (fake 555 numbers), a Status dropdown with colors, and blue headers on the columns the agent fills
+- **Google Sheet:** [TextUs MCP Agent - Applicant Tracker (Demo)](https://docs.google.com/spreadsheets/d/1Mk4QFkxA79N0xl4eEKcf0D_6iXKz3izDwkmycH-xhCY/edit), 3 tabs:
+  - `Applicants`: A–Y. Status dropdown (New → Texted → Qualifying → Ready for Call → Called → Placed / Needs Human). **W Start Date** and **X Shift Start Time** are filled by the recruiter, and **Y Check-ins Scheduled** by the agent. Seed rows: Marcus (Ready for Call), Tasha (Called), and **Jordan Reyes A-0998 (Placed, started 12/7)**, the associate on the mock time card. All use fake 555 numbers.
+  - `Time Cards`: one row per day. The agent writes punches, and **L/M are formulas** for exact day totals.
+  - `Payroll Summary`: one row per associate-week. **D/E are formulas** (SUMIFS over Time Cards). Formulas were tested with the mock card's punches and give 32:07 / 32.12.
+- **Do PPE reminders need a database?** No. PPE and first-day details are per-client reference info, so they live in the client knowledge file, which the agent picks using Applicants column G (Client). Scheduled check-ins live in TextUs itself, and the agent notes them in column Y.
 - **Verified:** the connector is an org-level claude.ai connector (not Claude Code-only), so it works in claude.ai chats and Projects. Contact custom fields (`data`) save via `update_contact`, and setting a key to `null` clears it.
 
 ## One-time setup (about 10 minutes)
