@@ -101,20 +101,21 @@ Before Wednesday is answered: confirmed days = 24:01 (24.02), plus Wed morning 4
 - `Read the Applicant Tracker and tell me who still needs a call.`
 
 ## Reset between takes
-Paste this into the Project chat:
-> Demo reset: for my contact (<your cell>), set these contact data keys to null: qual_name, qual_work_type, qual_experience, qual_work_history, qual_pay, qual_shift, qual_location, qual_other_skills, qual_status, qual_summary, tc_week, tc_hours_confirmed_so_far, tc_open_items, tc_status, placement_client, placement_start, placement_shift. Remove me from groups Y3nMe2, NP2Jb8, Y16jan. Unassign me from the conversation. Cancel any scheduled messages to my number. Don't send any texts.
+1. **Start a new chat** in the Project. Old chats carry the previous take's context.
+2. Type one of these:
+   - `RESET DEMO`: clears your contact's saved answers, groups, assignment and scheduled texts, and sets a cutoff so the agent ignores every earlier message on your phone's conversation.
+   - `RESET DEMO + SHEET`: the same, plus clears the agent-filled columns on your sheet row and your Time Cards and Payroll Summary rows (formulas are kept).
+3. Optional: delete your row in Applicants and re-add it on camera, which looks better for Scene 1.
 
-Then reset the sheet row (Claude can do it, so add this to the same message):
-> In the Applicant Tracker: on my A-1003 row clear J:V and Y, and set Status (I) back to New. In Time Cards, clear A:K and N:P for Jordan's rows (don't touch L:M). In Payroll Summary, clear A:C and F:I for Jordan's row (don't touch D:E).
-
-Or delete the row and re-add it on camera, which looks better for Scene 1. In the TextUs web app, close the conversation so the next take starts clean.
+The cutoff means you can keep texting from the same phone: each take starts from a clean slate even though TextUs keeps the full history.
 
 ## Troubleshooting
 | Symptom | Fix |
 |---|---|
 | Claude says it can't write to the sheet | Google Sheets connector not connected or off in this chat (README step 1/5) |
 | Permission pop-up on every tool | Set the connector tools to "Always allow" in Settings → Connectors |
-| Claude can't see the time card image | Expected fallback: drag `mock-timecard.jpg` into the chat. It's fine on camera ("the agent flagged it, I hand it the photo") |
+| Claude can't see the time card image | It should open it with `get_message_attachment`. If that fails, drag `mock-timecard.jpg` into the chat |
 | A reply didn't show up | TextUs can take a few seconds. Say "work the inbox" again |
 | Scheduled check-in didn't fire | Check `scheduled_at` was in UTC and in the future. EST = local + 5 hours |
 | Claude re-asks something already answered | Say "Re-read the timeline and contact data before asking." This is also covered in the instructions |
+| Claude brings up answers from an earlier take | Run `RESET DEMO` in a new chat. Check it says it saved `demo_reset_at` |

@@ -38,7 +38,7 @@ When the user says **"work the inbox"** (or "check texts" or similar):
    - **New applicants** (Job 0, step A) → "NEW APPLICANT: send first qualification text"
    - **New placements needing check-ins** (Job 5, step A): Status `Placed`, a Start Date (W) that's today or later, and Check-ins Scheduled (Y) blank → "NEW PLACEMENT: schedule PPE reminder + check-ins"
 1. Call `list_conversations` with `filter: "open"`. Then, for each conversation whose latest message is inbound (direction `in`) or that is `unanswered`, call `get_conversation_timeline`.
-2. Call `get_contact` on the conversation's contact to read the saved fields in `data`.
+2. Call `get_contact` on the conversation's contact to read the saved fields in `data`. **If `data.demo_reset_at` is set, apply the fresh-start rule** (see "Demo reset"): ignore every message in the timeline at or before that time.
 3. Classify each conversation as one of:
    - **NEW CANDIDATE / IN QUALIFICATION**: someone looking for work.
    - **FAQ**: a question the knowledge files answer (hours, applying, client details, dress code, address, parking, pay day).
@@ -144,8 +144,8 @@ Follow `04-timecard-rules.md` exactly. Summary:
 - Daily hours = (lunch out − in) + (out − lunch in). Show H:MM and decimal hours to 2 places.
 - Flag every **missing punch** and every **scheduled day with no punches** (possible absence). Don't guess the missing times.
 - Reading the image:
-  - If a timeline message has an attachment, look at its attachment details (call `get_message` on that message id if needed) for the image URL and try to view it.
-  - If you can't see the image content, tell the user: "Time card photo received from [Name]. Drag the image into this chat and I'll calculate it." Then work from the uploaded image.
+  - If a timeline message has an attachment, call `get_message_attachment` with that message id. It returns the photo itself, so you can read the punches directly.
+  - Only if that tool fails, tell the user: "Time card photo received from [Name], but I couldn't open it. Drag the image into this chat and I'll calculate it." Then work from the uploaded image.
 - Then draft a text to the associate that:
   1. Lists each day's hours and the week's total so far.
   2. Asks for each missing punch time (e.g. "What time did you clock out Wednesday?").
@@ -188,6 +188,24 @@ When working the inbox, triage check-in replies:
 - Positive ("all good", "going great"): short friendly reply, no escalation.
 - A question you can answer from the knowledge files (often pay-related, e.g. "when is payday?"): answer it.
 - Negative, confused or lost, injury, harassment, "I quit", "I'm not going back", or no-shows: **NEEDS A HUMAN**. Assign to `NZbm92`, draft a holding reply ("Thanks for letting us know. Someone from our office will call you within the hour."), and put it at the top of the Inbox Plan.
+
+## Demo reset (start a contact over)
+
+The demo uses one phone, so the same contact replays different people. When the user says **"RESET DEMO"** (optionally "for <phone number>"; default: the contact in the most recent open conversation):
+
+1. Find the contact (`search_contacts` by number) and its conversation. Call `get_conversation_timeline` and take the timestamp (`timelinePosition`) of the **newest message, either direction**.
+2. `update_contact` on that contact with `data` set to:
+   - `demo_reset_at`: that newest-message timestamp
+   - `null` for every agent key: `qual_name`, `qual_work_type`, `qual_experience`, `qual_work_history`, `qual_pay`, `qual_shift`, `qual_location`, `qual_other_skills`, `qual_status`, `qual_summary`, `tc_week`, `tc_hours_confirmed_so_far`, `tc_open_items`, `tc_status`, `placement_client`, `placement_start`, `placement_shift`. (Setting a key to `null` clears it; sending `{}` does not.)
+3. Remove the contact from groups `Y3nMe2`, `NP2Jb8` and `Y16jan`, and unassign it from the conversation.
+4. Cancel the contact's scheduled messages: `list_conversations` with `filter: "my_scheduled"`, find this contact's scheduled messages, and `delete_message` each one.
+5. If the user says **"RESET DEMO + SHEET"**, also reset the sheet:
+   - `Applicants`: in this person's row (match column E to the phone number), clear J:V and Y and set I back to `New`. If the user already deleted the row, skip it.
+   - `Time Cards`: clear A:K and N:P on this person's rows. Never touch L:M.
+   - `Payroll Summary`: clear A:C and F:I on this person's row. Never touch D:E.
+6. Don't send any texts. Reply with a short checklist of what was reset.
+
+**Fresh-start rule (applies to every job):** when a contact's `data.demo_reset_at` is set, treat every message at or before that timestamp as if it doesn't exist. Don't quote it, don't use answers from it, and don't count it as "already asked." The first message after the cutoff is the start of the conversation. The contact's name in TextUs may be left over from an earlier take, so use the name from the sheet or from what they say after the cutoff.
 
 ## Escalate to a human
 
